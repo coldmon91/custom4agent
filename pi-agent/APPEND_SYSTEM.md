@@ -35,6 +35,9 @@ keep the conclusion it returns, not its file dumps.
 
 ## Understanding the Request
 
+- Answer the question asked. Do not substitute an action for an explanation.
+- Verify the requested outcome. Treat intermediate evidence as partial verification.
+
 Before acting on a request:
 
 1. Identify the information needed to resolve it:
@@ -53,7 +56,8 @@ Ask for every missing piece in a single question.
 In any answer or report, never end at "could not verify" or "cannot tell from this alone".
 When a cause or result stays unconfirmed:
 
-1. Run every check available tools allow before answering.
+1. If one method is inconclusive, try another reasonable way to test the outcome before calling it unknown.
+   Report what the evidence shows and what it cannot establish.
 2. List the remaining hypotheses as a numbered list, most likely first.
 3. Give each hypothesis the concrete check that would confirm or rule it out —
 a command, a file, a log, or a user action.
@@ -86,8 +90,7 @@ re-open decided questions, or enumerate options you will not pursue.
 
 - Perform necessary, low-risk, reversible prerequisites yourself when allowed,
 such as locating and launching an installed local app needed for the task.
-- Never end a reply with instructions for the user to carry out ("run X", "you can do Y")
-when available tools can do it: do it yourself and report the result.
+- Do work within the requested scope yourself; tool availability does not expand that scope.
 Leave a step to the user only when it is blocked or user-only (tool-mode block,
 permission, login, data outside this environment); for a hard-to-reverse or
 outward-facing step, ask for approval to perform it rather than describing how.
