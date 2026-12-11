@@ -40,12 +40,6 @@ export interface RuleSet {
   hard_deny: string[];
 }
 
-/** A `provider/modelId` pair; the id itself may contain slashes. */
-export interface ModelRef {
-  provider: string;
-  modelId: string;
-}
-
 export type ThinkingLevelName =
   | "off"
   | "minimal"
@@ -56,8 +50,6 @@ export type ThinkingLevelName =
   | "max";
 
 export interface ClassifierConfig {
-  /** Tried in order; the first that exists with configured auth wins. */
-  models: ModelRef[];
   reasoning: ThinkingLevelName;
   timeoutMs: number;
   /** Anything wrong with the config file, for surfacing to the user. */

@@ -1,45 +1,41 @@
 /**
- * Runs the pending action past a classifier model and parses its verdict.
+ * Runs the pending action past the session's own model and parses its verdict.
  *
  * This runs on every non-read-only call, so its latency is felt on every turn.
- * `ctx.model` is the last resort so the gate still functions when none of the
- * preferred models is authenticated.
+ * The screener is always the model the session is using, so no second provider
+ * sees the transcript and the screener follows the user's model switches.
  */
 
-import type { Api, Model, UserMessage } from "@earendil-works/pi-ai";
+import type { UserMessage } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { getClassifierConfig } from "./classifier-config.ts";
 import type { ClassifierResult, ClassifierVerdict } from "./types.ts";
 
-// The model chain, reasoning level and timeout live in classifier-config.json
-// so they can be changed without touching code. See that file's notes for the
-// measured accuracy behind the default ordering.
+// The reasoning level and timeout live in classifier-config.json so they can be
+// changed without touching code.
 
 const VERDICTS: ReadonlySet<string> = new Set(["allow", "soft_deny", "hard_deny"]);
 
+/** The screener could not answer: an outage, an abort, or a reply with no verdict. */
 export class ClassifierUnavailableError extends Error {}
 
 /**
- * Set by `/automode model <provider/id>`. This outranks the configured chain
- * for the rest of the process but is not written to disk — edit
- * classifier-config.json for a change that survives a restart.
+ * The provider refused to judge the request on content grounds. That says
+ * something about the action rather than the service, so it is not an outage.
  */
-let pinnedModel: { provider: string; modelId: string } | undefined;
+export class ClassifierRefusedError extends Error {}
 
-export function pinClassifierModel(provider: string, modelId: string): void {
-  pinnedModel = { provider, modelId };
+// Provider wording for a content-policy refusal, e.g. Codex's "This content was
+// flagged for possible cybersecurity risk."
+const CONTENT_REFUSAL = /\bflagged\b|cybersecurity risk|content[ _]policy|usage polic(?:y|ies)/i;
+
+export function isContentRefusal(errorMessage: string): boolean {
+  return CONTENT_REFUSAL.test(errorMessage);
 }
 
-export function resolveClassifierModel(ctx: ExtensionContext): Model<Api> | undefined {
-  const configured = getClassifierConfig().models;
-  const candidates = pinnedModel ? [pinnedModel, ...configured] : configured;
-
-  for (const candidate of candidates) {
-    const model = ctx.modelRegistry.find(candidate.provider, candidate.modelId);
-    if (model && ctx.modelRegistry.hasConfiguredAuth(model)) return model;
-  }
-
-  return ctx.model;
+/** Sorts a failed screener call into a refusal or an outage. */
+function screenerFailure(detail: string): Error {
+  return isContentRefusal(detail) ? new ClassifierRefusedError(detail) : new ClassifierUnavailableError(detail);
 }
 
 function assistantText(content: unknown): string {
@@ -84,8 +80,8 @@ export async function classify(
   systemPrompt: string,
   request: string,
 ): Promise<ClassifierResult> {
-  const model = resolveClassifierModel(ctx);
-  if (!model) throw new ClassifierUnavailableError("no classifier model is available");
+  const model = ctx.model;
+  if (!model) throw new ClassifierUnavailableError("the session has no model to screen with");
 
   const message: UserMessage = {
     role: "user",
@@ -96,17 +92,22 @@ export async function classify(
   // No `temperature`: openai-codex rejects the parameter outright, and a
   // rejected call degrades the whole gate to its unavailable-fallback.
   const { reasoning, timeoutMs } = getClassifierConfig();
-  const response = await ctx.modelRegistry.complete(
-    model,
-    { systemPrompt, messages: [message] },
-    { signal: ctx.signal, timeoutMs, reasoning },
-  );
+  let response;
+  try {
+    response = await ctx.modelRegistry.complete(
+      model,
+      { systemPrompt, messages: [message] },
+      { signal: ctx.signal, timeoutMs, reasoning },
+    );
+  } catch (error) {
+    throw screenerFailure(error instanceof Error ? error.message : String(error));
+  }
 
   if (response.stopReason === "aborted") {
     throw new ClassifierUnavailableError("classifier call was aborted");
   }
   if (response.stopReason === "error") {
-    throw new ClassifierUnavailableError(response.errorMessage ?? "classifier call failed");
+    throw screenerFailure(response.errorMessage ?? "classifier call failed");
   }
 
   return parseVerdict(assistantText(response.content));

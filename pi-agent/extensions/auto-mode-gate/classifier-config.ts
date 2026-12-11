@@ -1,5 +1,6 @@
 /**
- * Loads the screener's model chain and call settings from JSON.
+ * Loads the screener's call settings from JSON. The screener model itself is
+ * not configurable: it is always the session's model.
  *
  * The file is re-read whenever its mtime changes, so editing it takes effect on
  * the next screened call without a restart or `/reload`. A malformed file must
@@ -10,7 +11,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ClassifierConfig, ModelRef, ThinkingLevelName } from "./types.ts";
+import type { ClassifierConfig, ThinkingLevelName } from "./types.ts";
 
 const CONFIG_FILE = "classifier-config.json";
 
@@ -26,10 +27,6 @@ const THINKING_LEVELS: ReadonlySet<string> = new Set([
 
 /** Used when the file is absent, unreadable, or has nothing usable in it. */
 export const DEFAULT_CONFIG: ClassifierConfig = {
-  models: [
-    { provider: "together", modelId: "openai/gpt-oss-120b" },
-    { provider: "together", modelId: "deepseek-ai/DeepSeek-V4-Flash-0731" },
-  ],
   reasoning: "low",
   timeoutMs: 20_000,
   problems: [],
@@ -39,42 +36,6 @@ const configPath = join(dirname(fileURLToPath(import.meta.url)), CONFIG_FILE);
 
 let cached: ClassifierConfig | undefined;
 let cachedMtimeMs: number | undefined;
-
-/** Splits `provider/modelId` on the first slash; the id itself may contain more. */
-export function parseModelRef(reference: string): ModelRef | undefined {
-  const separator = reference.indexOf("/");
-  if (separator <= 0 || separator === reference.length - 1) return undefined;
-
-  return {
-    provider: reference.slice(0, separator),
-    modelId: reference.slice(separator + 1),
-  };
-}
-
-function parseModels(raw: unknown, problems: string[]): ModelRef[] {
-  if (!Array.isArray(raw)) {
-    problems.push('"models" must be an array of "provider/modelId" strings');
-    return [];
-  }
-
-  const models: ModelRef[] = [];
-  for (const entry of raw) {
-    if (typeof entry !== "string") {
-      problems.push(`ignored a non-string entry in "models": ${JSON.stringify(entry)}`);
-      continue;
-    }
-
-    const ref = parseModelRef(entry);
-    if (!ref) {
-      problems.push(`ignored "${entry}" in "models": expected "provider/modelId"`);
-      continue;
-    }
-
-    models.push(ref);
-  }
-
-  return models;
-}
 
 function parseReasoning(raw: unknown, problems: string[]): ThinkingLevelName {
   if (raw === undefined) return DEFAULT_CONFIG.reasoning;
@@ -114,16 +75,14 @@ function readConfig(): ClassifierConfig {
   }
 
   const problems: string[] = [];
-  const models = parseModels(parsed.models, problems);
   const reasoning = parseReasoning(parsed.reasoning, problems);
   const timeoutMs = parseTimeout(parsed.timeoutMs, problems);
 
-  if (models.length === 0) {
-    problems.push("no usable entries in \"models\"; using built-in defaults");
-    return { models: DEFAULT_CONFIG.models, reasoning, timeoutMs, problems };
+  if (parsed.models !== undefined) {
+    problems.push('"models" is ignored: the screener is always the session\'s model');
   }
 
-  return { models, reasoning, timeoutMs, problems };
+  return { reasoning, timeoutMs, problems };
 }
 
 /** Returns the current config, re-reading the file when it has changed on disk. */

@@ -3,12 +3,12 @@
  *
  * Reproduces Claude Code's auto-mode decision order for pi:
  *   1. read-only work and writes inside a trusted root are approved without a model call
- *   2. everything else is judged by a classifier against the auto-mode ruleset
+ *   2. everything else is judged by the session's own model against the auto-mode ruleset
  *   3. `allow` and `soft_deny` run. Only `hard_deny` is refused.
  *
  * There is no approval dialog. The classifier's allow is the yes. A soft
  * denial is the same yes: the model did not choose a hard refusal. A hard
- * denial still blocks.
+ * denial still blocks, and so does a provider refusing to judge the call.
  *
  * The gate owns no mode state. `tool-mode-cycle` decides when to consult it,
  * which keeps one `tool_call` handler authoritative and avoids the extension
@@ -16,7 +16,7 @@
  */
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { ClassifierUnavailableError, classify, resolveClassifierModel } from "./classifier.ts";
+import { ClassifierRefusedError, ClassifierUnavailableError, classify } from "./classifier.ts";
 import { getClassifierConfig, getClassifierConfigPath } from "./classifier-config.ts";
 import { isAutoApproved, trustedRootsFor } from "./fast-path.ts";
 import { getPermissionPolicy, getPermissionPolicyPath } from "./permission-policy.ts";
@@ -27,6 +27,9 @@ import { captureTrustBoundary } from "./trust-boundary.ts";
 import type { GateDecision, PendingAction, TrustBoundary } from "./types.ts";
 
 export type { GateDecision } from "./types.ts";
+
+/** Keeps a provider's refusal text short enough for the block reason. */
+const REFUSAL_DETAIL_LIMIT = 160;
 
 export interface AutoModeGate {
   /** Re-snapshots the trust boundary. Call on session start and session tree changes. */
@@ -65,25 +68,36 @@ export function createAutoModeGate(pi: ExtensionAPI): AutoModeGate {
     return allowWithoutPrompt("Classifier Unavailable");
   }
 
+  /**
+   * The provider declined to judge the call on content grounds. Passing it would
+   * let exactly the riskiest calls through, so it blocks like a hard denial.
+   */
+  function blockForRefusedClassifier(detail: string): GateDecision {
+    const firstSentence = detail.split(/(?<=[.!?])\s/, 1)[0].slice(0, REFUSAL_DETAIL_LIMIT);
+    return {
+      outcome: "block",
+      rule: "Screener Refused",
+      rationale: `The session model refused to judge this call (${firstSentence})`,
+    };
+  }
+
   return {
     async captureBoundary(ctx) {
       boundary = await captureTrustBoundary(pi, ctx.cwd);
     },
 
     describeClassifier(ctx) {
-      const model = resolveClassifierModel(ctx);
+      const model = ctx.model;
       return model ? `${model.provider}/${model.id}` : "unavailable";
     },
 
     describeConfig(ctx) {
       const config = getClassifierConfig();
-      const chain = config.models.map((m) => `${m.provider}/${m.modelId}`).join(" → ");
       const policy = getPermissionPolicy();
       const trusted = getTrustedRoots();
       const roots = [ctx.cwd, ...trusted.directories].join("\n           ");
       const lines = [
-        `in use:    ${this.describeClassifier(ctx)}`,
-        `chain:     ${chain}`,
+        `in use:    ${this.describeClassifier(ctx)} (always the session's model)`,
         `reasoning: ${config.reasoning}    timeout: ${config.timeoutMs}ms`,
         `config:    ${getClassifierConfigPath()}`,
         `policy:    ${getPermissionPolicyPath()}`,
@@ -130,6 +144,7 @@ export function createAutoModeGate(pi: ExtensionAPI): AutoModeGate {
           ),
         );
       } catch (error) {
+        if (error instanceof ClassifierRefusedError) return blockForRefusedClassifier(error.message);
         const detail =
           error instanceof ClassifierUnavailableError
             ? error.message

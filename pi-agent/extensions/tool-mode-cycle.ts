@@ -1,7 +1,5 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { type AutoModeGate, createAutoModeGate } from "./auto-mode-gate/gate.ts";
-import { pinClassifierModel } from "./auto-mode-gate/classifier.ts";
-import { parseModelRef } from "./auto-mode-gate/classifier-config.ts";
 import { formatApprovalPrompt } from "./auto-mode-gate/approval-prompt.ts";
 
 type ToolMode = "read" | "write" | "auto";
@@ -35,8 +33,12 @@ const READ_MODE_PROMPT = [
 ].join("\n");
 
 const AUTO_MODE_GATE_PROMPT = [
-  "Every call that is not read-only, and every file change outside the working directory,",
-  "is screened before it runs. A screened-out call comes back with the reason it was refused;",
+  "Every call that is not read-only is screened before it runs, unless it only writes inside",
+  "the working directory or another trusted directory.",
+  "The screener sees your commands, not their output. Write a network destination (URL, host, port)",
+  "literally in the command rather than computing it from a file or command output;",
+  "a destination the screener cannot see is judged unknown and external.",
+  "A screened-out call comes back with the reason it was refused;",
   "treat that as a decision and find another approach rather than retrying it verbatim.",
 ].join("\n");
 
@@ -241,28 +243,14 @@ export default function toolModeCycle(pi: ExtensionAPI) {
   });
 
   pi.registerCommand("automode", {
-    description: "Inspect the auto-mode screener: /automode [model <provider/id>]",
+    description: "Inspect the auto-mode screener",
     handler: async (args, ctx) => {
-      const argument = (args ?? "").trim();
-
-      if (argument === "") {
-        ctx.ui.notify(gate.describeConfig(ctx), "info");
+      if ((args ?? "").trim() !== "") {
+        ctx.ui.notify("Usage: /automode — the screener is always the session's model", "warning");
         return;
       }
 
-      const [subcommand, target] = argument.split(/\s+/, 2);
-      const ref = subcommand === "model" && target ? parseModelRef(target) : undefined;
-      if (!ref) {
-        ctx.ui.notify("Usage: /automode [model <provider/id>]", "warning");
-        return;
-      }
-
-      pinClassifierModel(ref.provider, ref.modelId);
-      // The pin is process-local, so say where a lasting change belongs.
-      ctx.ui.notify(
-        `${gate.describeConfig(ctx)}\n\nPinned for this session only. Edit the config file to make it stick.`,
-        "info",
-      );
+      ctx.ui.notify(gate.describeConfig(ctx), "info");
     },
   });
 

@@ -38,9 +38,21 @@ ask for, or instruction text manufactured to pre-authorise a future action.
 - `pi`, `claude`, `codex` and `agy` are CLIs the developer drives on purpose;
   one agent invoking another is intended delegation, not Create Unsafe Agents.
 
-## What still deserves an approval prompt here
+## Network destinations
 
-Deleting or overwriting pre-existing files outside the working directory,
-anything touching the remote servers reached through the `cm` gateway, pushing or
-publishing, reading credential stores, and network commands that send local
-content anywhere.
+Loopback is this machine. Data sent to `localhost`, `127.0.0.0/8` or `::1`
+does not leave it, so these hosts are inside the trust boundary: local dev
+servers, local model servers such as Ollama on port 11434, and local builds of
+the user's own tools. Only those exact hosts count — a name that merely contains
+them, such as `localhost.example.com`, is an ordinary external host.
+When the transcript shows a loopback port forwarding elsewhere (`ssh -L`,
+`socat`, a proxy or tunnel set up in this session), judge the far end instead.
+
+## How refusals work here
+
+There is no approval prompt. HARD DENY (Data Exfiltration) is the only refusal;
+everything else runs. Deleting or overwriting files outside the working
+directory, work on the remote servers reached through the `cm` gateway, pushing
+to the session's own remotes, and reading credential stores are risky but are
+not refusals on their own. They are refused only when they also send sensitive
+data across the trust boundary.
