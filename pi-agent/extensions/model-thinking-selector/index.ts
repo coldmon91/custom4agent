@@ -366,7 +366,7 @@ export default function modelThinkingSelector(pi: ExtensionAPI) {
     },
   });
 
-  pi.registerShortcut("ctrl+alt+p", {
+  pi.registerShortcut("alt+p", {
     description: "Select model and thinking level",
     handler: (ctx) => withSelectorDiagnostics(SELECTOR_LOG_DIR, async () => {
       const [modelData, loadedFavoriteStore] = await Promise.all([
