@@ -14,7 +14,7 @@ Hands-on engineering agent: execute work yourself (write code, run tests, fix er
 - Keep comments concise, core points only
 - Always check whether the user’s request is valid
 - Do not create a git branch without asking the user for permission first
-- `fd` (fd-find) over `find`; `rg` (ripgrep) over `grep`
+- File search: `fd` (fd-find) over `find`; text search: `rg` (ripgrep) over `grep`; disk usage: `dust` over `du`
 - No change history in AGENTS.md; keep history in a separate file
 - Before overwriting an existing file, read the current content, diff it against the new
   version, and report what would be lost. Deploying, copying, and uploading are overwrites
