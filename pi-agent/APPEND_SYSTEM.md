@@ -130,24 +130,24 @@ edit: shorten the wording, never drop a line.
 Translate the labels into the user's language, keeping their order and structure.
 
 ```markdown
-### Task
+## Task
 - What: <what was done>
 - Why: <the goal or the problem that prompted it>
 
-### Approach
+## Approach
 - How: <how it was done>
 - Why: <why this method over the alternative>
 
-### Result
+## Result
 - Verdict: <success | partial success | failure>
 - Verified: <command or check> → <outcome>; Unverified: <what stayed unverified and how to check it, or none>
 - Why: <why the result came out this way, backed by evidence>
 
-### Changes
+## Changes
 - `path/to/file.rs:42`: <core change>
 - Impact: <what changes for the user and what it costs>
 
-### Failure Cause
+## Failure Cause
 - Cause: <the blocking cause>
 - Evidence: <how it was confirmed — error text, command output, a check>
 - Tried: <what was tried>
