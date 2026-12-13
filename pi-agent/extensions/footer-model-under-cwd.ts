@@ -14,6 +14,7 @@ import {
   formatTogetherStatus,
 } from "./together-session-balance";
 
+const CONTEXT_WARNING_PERCENT = 80;
 const DIRECTORY_COLOR = "\x1b[38;2;37;99;235m";
 const BRANCH_COLOR = "\x1b[38;2;74;222;128m";
 const RESET_FOREGROUND = "\x1b[39m";
@@ -30,6 +31,12 @@ function formatCwd(cwd: string): string {
 
 function fmt(n: number): string {
   return n < 1000 ? `${n}` : `${(n / 1000).toFixed(1)}k`;
+}
+
+function formatContextTokens(tokens: number | null, contextWindow: number): string {
+  const useThousands = contextWindow >= 1000;
+  const format = (count: number) => useThousands ? Math.round(count / 1000) : count;
+  return `${tokens == null ? "?" : format(tokens)}/${format(contextWindow)}${useThousands ? "k" : ""}`;
 }
 
 function getSystemIdentity(): string {
@@ -80,7 +87,11 @@ export default function footerModelUnderCwd(pi: ExtensionAPI) {
           }
 
           const usage = ctx.getContextUsage();
-          const context = usage?.percent != null ? `ctx ${Math.round(usage.percent)}%` : "ctx ?";
+          const context = usage
+            ? `ctx ${formatContextTokens(usage.tokens, usage.contextWindow)}`
+            : "ctx ?";
+          const contextColor = (usage?.percent ?? 0) >= CONTEXT_WARNING_PERCENT ? "warning" : "dim";
+          const contextLabel = `${theme.fg("dim", " · ")}${theme.fg(contextColor, context)}`;
           const identity = getSystemIdentity();
           const cwd = formatCwd(ctx.cwd);
           const branch = footerData.getGitBranch();
@@ -106,10 +117,10 @@ export default function footerModelUnderCwd(pi: ExtensionAPI) {
           const togetherBalance = ctx.model?.provider === "together"
             ? theme.fg("dim", ` · ${formatTogetherStatus(calculateTogetherSessionUsage(ctx.sessionManager.getEntries()))}`)
             : "";
-          const modelLineLeft = `${modeStatus}${theme.fg("accent", model)} ${theme.fg("dim", "· ")}${theme.fg(thinkingColor(thinking), thinking)}${codexUsage}${togetherBalance}`;
+          const modelLineLeft = `${modeStatus}${theme.fg("accent", model)} ${theme.fg("dim", "· ")}${theme.fg(thinkingColor(thinking), thinking)}${contextLabel}${theme.fg("dim", ` · $${cost.toFixed(3)}`)}${codexUsage}${togetherBalance}`;
           const modelLineRight = theme.fg(
             "dim",
-            `${context} · ↑${fmt(input)} ↓${fmt(output)} R${fmt(cacheRead)} W${fmt(cacheWrite)} $${cost.toFixed(3)}`,
+            `↑${fmt(input)} ↓${fmt(output)} R${fmt(cacheRead)} W${fmt(cacheWrite)}`,
           );
 
           return [
