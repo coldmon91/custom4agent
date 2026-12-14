@@ -1,4 +1,5 @@
 import { getAgentDir, SettingsManager } from "@earendil-works/pi-coding-agent";
+import { reportSelectorFailure } from "./diagnostics";
 import type { ThinkingLevel } from "./models";
 
 // ~/.pi/agent/settings.json is shared with the running pi process; serialize writes.
@@ -18,7 +19,8 @@ function enqueue(label: string, apply: (settings: SettingsManager) => void): Pro
       apply(settings);
       await settings.flush();
     })
-    .catch((error) => {
+    .catch(async (error) => {
+      await reportSelectorFailure(`settings persistence failed: ${label}`, error);
       console.error(`Failed to persist ${label} to settings.json:`, error);
     });
 

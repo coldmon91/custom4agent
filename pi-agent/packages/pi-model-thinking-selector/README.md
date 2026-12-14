@@ -81,7 +81,7 @@ Optional. Create `~/.pi/agent/model-thinking-selector.json`:
 | `cycleThinkingShortcut` | `"ctrl+shift+t"` | Key that cycles effort |
 | `maxFavoriteModels` | `10` | Favorite slots (1 ~ 20) |
 | `maxRecentModels` | `5` | Recent slots (1 ~ 20) |
-| `maxVisibleModels` | `10` | Rows shown at once (1 ~ 50) |
+| `maxVisibleModels` | `10` | Scrolling rows shown at once, below the always-visible favorites (1 ~ 50) |
 
 The file is read once at startup. A missing or malformed file falls back to the defaults.
 Unknown keys are ignored.
@@ -97,6 +97,9 @@ Under the pi agent directory (`~/.pi/agent`):
 - `recent-models.json` — recently selected models, most recent first
 - `settings.json` — only `defaultProvider`, `defaultModel`, and `modelThinkingLevels`, and
   only while the matching `persist*` option is enabled
+
+Failures only (a handler error, a failed store or settings write, a missing API key) are
+appended as JSON lines to `~/.pi/log/model-thinking-selector.log`.
 
 All writes go through a temp file and an atomic rename, and are serialized within the
 process so concurrent updates cannot truncate a store.

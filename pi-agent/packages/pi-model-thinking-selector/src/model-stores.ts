@@ -1,3 +1,4 @@
+import { reportSelectorFailure } from "./diagnostics";
 import { readJsonFile, readString, writeJsonFile } from "./json-store";
 import {
   getModelKey,
@@ -104,7 +105,8 @@ export function recordRecentModel(provider: string, modelId: string, limit: numb
       ].slice(0, limit);
       await writeJsonFile(RECENT_MODELS_FILE, { version: 1, items });
     })
-    .catch((error) => {
+    .catch(async (error) => {
+      await reportSelectorFailure("recent model update failed", error);
       console.error(`Failed to update ${RECENT_MODELS_FILE}:`, error);
     });
 

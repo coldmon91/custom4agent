@@ -2,6 +2,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { KeyId } from "@earendil-works/pi-tui";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai/compat";
 import { loadConfig } from "../src/config";
+import { reportSelectorFailure, SELECTOR_LOG_DIR, withSelectorDiagnostics } from "../src/diagnostics";
 import { persistDefaultModel, persistModelThinkingLevel } from "../src/global-settings";
 import { getSelectableModelData } from "../src/model-list";
 import { loadFavoriteModelStore, recordRecentModel } from "../src/model-stores";
@@ -60,7 +61,7 @@ export default function modelThinkingSelector(pi: ExtensionAPI) {
 
   registerShortcut(pi, config.selectorShortcut, {
     description: "Select model and thinking level",
-    handler: async (ctx) => {
+    handler: (ctx) => withSelectorDiagnostics(SELECTOR_LOG_DIR, async () => {
       const [modelData, favoriteStore] = await Promise.all([
         getSelectableModelData(ctx, config.maxRecentModels),
         loadFavoriteModelStore(config.maxFavoriteModels),
@@ -82,6 +83,7 @@ export default function modelThinkingSelector(pi: ExtensionAPI) {
       if (modelChanged) {
         const ok = await pi.setModel(model);
         if (!ok) {
+          await reportSelectorFailure(`no API key for ${selectedKey}`);
           ctx.ui.notify(`No API key for ${selectedKey}`, "error");
           return;
         }
@@ -89,6 +91,6 @@ export default function modelThinkingSelector(pi: ExtensionAPI) {
 
       pi.setThinkingLevel(result.thinking);
       ctx.ui.notify(`Switched to ${selectedKey} / effort ${pi.getThinkingLevel()}`, "info");
-    },
+    }),
   });
 }

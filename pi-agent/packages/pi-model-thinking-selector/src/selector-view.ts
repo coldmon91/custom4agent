@@ -3,6 +3,7 @@ import type { Api, Model } from "@earendil-works/pi-ai/compat";
 import { clampThinkingLevel, getSupportedThinkingLevels } from "@earendil-works/pi-ai/compat";
 import { Key, matchesKey, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import type { SelectorConfig } from "./config";
+import { reportSelectorFailure } from "./diagnostics";
 import { buildSelectableModels } from "./model-list";
 import { persistFavoriteModelStore } from "./model-stores";
 import {
@@ -27,6 +28,12 @@ export type SelectorViewOptions = {
   favoriteStore: FavoriteModelStore;
   currentThinking: string;
 };
+
+/** Favorites are listed first, so the pinned rows are the leading favorites. */
+function countPinnedFavorites(items: ModelItem[]): number {
+  const firstOther = items.findIndex((item) => !item.isFavorite);
+  return firstOther < 0 ? items.length : firstOther;
+}
 
 /**
  * Full-width picker combining model search, favorites, and effort selection.
@@ -55,7 +62,8 @@ export async function showModelSelector(options: SelectorViewOptions): Promise<S
       THINKING_LEVELS.indexOf(normalizeThinkingLevel(options.currentThinking)),
     );
     let query = "";
-    let scrollOffset = initialIndex;
+    // Offset into the scrolling rows, i.e. the models listed after the pinned favorites.
+    let scrollOffset = Math.max(0, initialIndex - countPinnedFavorites(models));
     let favoriteUpdatePending = false;
     let cachedWidth: number | undefined;
     let cachedLines: string[] | undefined;
@@ -86,7 +94,8 @@ export async function showModelSelector(options: SelectorViewOptions): Promise<S
       });
     }
 
-    // Keeps the cursor inside the list and scrolls the viewport to follow it.
+    // Keeps the cursor inside the list. Favorites stay pinned, so the viewport
+    // only follows the cursor while it is among the scrolling rows.
     function clampModelIndex() {
       const visibleModels = getVisibleModels();
       if (visibleModels.length === 0) {
@@ -96,12 +105,14 @@ export async function showModelSelector(options: SelectorViewOptions): Promise<S
       }
 
       modelIndex = Math.min(Math.max(0, modelIndex), visibleModels.length - 1);
-      if (modelIndex < scrollOffset) {
-        scrollOffset = modelIndex;
-      } else if (modelIndex >= scrollOffset + config.maxVisibleModels) {
-        scrollOffset = modelIndex - config.maxVisibleModels + 1;
+      const pinnedCount = countPinnedFavorites(visibleModels);
+      const scrollingIndex = modelIndex - pinnedCount;
+      if (scrollingIndex >= 0 && scrollingIndex < scrollOffset) {
+        scrollOffset = scrollingIndex;
+      } else if (scrollingIndex >= scrollOffset + config.maxVisibleModels) {
+        scrollOffset = scrollingIndex - config.maxVisibleModels + 1;
       }
-      const maxOffset = Math.max(0, visibleModels.length - config.maxVisibleModels);
+      const maxOffset = Math.max(0, visibleModels.length - pinnedCount - config.maxVisibleModels);
       scrollOffset = Math.min(Math.max(0, scrollOffset), maxOffset);
     }
 
@@ -153,6 +164,7 @@ export async function showModelSelector(options: SelectorViewOptions): Promise<S
       try {
         await persistFavoriteModelStore(favoriteStore);
       } catch (error) {
+        await reportSelectorFailure("favorite update failed", error);
         favoriteStore = previousStore;
         selectKeyAfterRebuild(selectedKey);
         const message = error instanceof Error ? error.message : String(error);
@@ -278,22 +290,32 @@ export async function showModelSelector(options: SelectorViewOptions): Promise<S
         pushWrappedLine(theme.fg("warning", "No matching models"));
       }
 
-      const windowStart = scrollOffset;
+      const pinnedCount = countPinnedFavorites(visibleModels);
+      const scrollingCount = visibleModels.length - pinnedCount;
+      const windowStart = pinnedCount + scrollOffset;
       const windowEnd = Math.min(visibleModels.length, windowStart + config.maxVisibleModels);
-      if (visibleModels.length > config.maxVisibleModels) {
-        pushWrappedLine(
-          theme.fg("muted", `Showing ${windowStart + 1}-${windowEnd} of ${visibleModels.length}`),
-        );
-        lines.push("");
-      }
+      const rowIndexes = [
+        ...Array.from({ length: pinnedCount }, (_, index) => index),
+        ...Array.from({ length: windowEnd - windowStart }, (_, index) => windowStart + index),
+      ];
 
       let group: "favorite" | "recent" | "all" | undefined;
+      let hasContentAbove = false;
 
-      for (let i = windowStart; i < windowEnd; i++) {
+      for (const i of rowIndexes) {
+        if (i === windowStart && scrollingCount > config.maxVisibleModels) {
+          if (hasContentAbove) lines.push("");
+          pushWrappedLine(
+            theme.fg("muted", `Showing ${scrollOffset + 1}-${windowEnd - pinnedCount} of ${scrollingCount}`),
+          );
+          hasContentAbove = true;
+        }
+
         const item = visibleModels[i];
         const itemGroup = item.isFavorite ? "favorite" : item.isRecent ? "recent" : "all";
         if (itemGroup !== group) {
-          if (group) lines.push("");
+          if (hasContentAbove) lines.push("");
+          hasContentAbove = true;
           const groupLabel =
             itemGroup === "favorite"
               ? "Favorite models"
