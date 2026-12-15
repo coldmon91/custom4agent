@@ -227,6 +227,8 @@ export function createQuestionnaireComponent(
 	const state = new QuestionnaireState(questions);
 	const editor = new Editor(tui, editorTheme(theme));
 	let cachedLines: string[] | undefined;
+	// A resize re-renders without calling invalidate(), so the width is part of the cache key.
+	let cachedWidth: number | undefined;
 	let warning: string | undefined;
 
 	const invalidate = (): void => {
@@ -265,11 +267,12 @@ export function createQuestionnaireComponent(
 
 	return {
 		render(width: number): string[] {
-			if (!cachedLines) {
+			if (!cachedLines || cachedWidth !== width) {
 				cachedLines = renderQuestionnaire(state, theme, width, {
 					editorLines: state.isEditing ? editor.render(Math.max(1, width - 2)) : undefined,
 					warning,
 				});
+				cachedWidth = width;
 			}
 			return cachedLines;
 		},

@@ -90,6 +90,20 @@ an unverified outcome from a confirmed failure.
 
 ## Self-Service Before Handoff
 
+Before sending a request for user action, check each step you would assign them:
+
+1. If permitted tools can do it, do it now and inspect the result. Use a safe
+   default for minor choices. Do not stop at instructions unless asked for a guide.
+2. If blocked, identify the concrete limit. Try a safe, permitted alternative
+   when available, without bypassing a denial. Complete independent work first.
+3. If only the user can unblock progress, ask for that one intervention, not
+   the surrounding work. Afterward, check the resulting state and continue
+   through verification without asking whether to resume.
+
+Example: if a physical keypress is essential, inspect the binding and prepare
+the check yourself. Ask only for the keypress if you can observe the result;
+otherwise ask for the smallest observation needed. Never request secrets.
+
 - Handle permitted, low-risk, reversible prerequisites yourself. Tool availability
 does not expand scope. Ask only when blocked, when a decision belongs to the
 user, or when a wrong assumption would be unsafe or waste substantial work.
@@ -113,7 +127,7 @@ When explaining or proposing something, show the big picture before implementati
 2. Flow: numbered steps of who (user, agent, system) does what; at most 5 steps, one line each
 3. Examples: 2 ~ 3 input -> result pairs, including a success case and a refusal/failure case
 4. Done so far: in plain words, tied to the steps above; none if nothing is done yet
-5. End with a single confirmation question, offering to perform the next concrete action
+5. Ask a question only if the next action requires a user decision or permission.
 
 - Translate the labels into the user's language, keeping their order.
 - Skip this structure for a one-line fact or lookup; answer it directly.

@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { visibleWidth } from "@earendil-works/pi-tui";
+import { type TUI, visibleWidth } from "@earendil-works/pi-tui";
 
-import { handleQuestionnaireKey, renderQuestionnaire } from "./questionnaire-component.ts";
+import {
+	createQuestionnaireComponent,
+	handleQuestionnaireKey,
+	renderQuestionnaire,
+} from "./questionnaire-component.ts";
 import { QuestionnaireState } from "./questionnaire-state.ts";
 import type { KeyHooks } from "./questionnaire-component.ts";
-import type { NormalizedQuestion, RenderTheme } from "./types.ts";
+import type { AskUserAnswer, NormalizedQuestion, RenderTheme } from "./types.ts";
 
 /** Passes text through untouched so assertions can match plain strings. */
 const plainTheme: RenderTheme = {
@@ -41,6 +45,27 @@ function recordingHooks(): KeyHooks & { calls: string[] } {
 		submit: () => calls.push("submit"),
 		cancel: () => calls.push("cancel"),
 	};
+}
+
+/** Mounts the component on a TUI stand-in; the editor only needs the terminal size and render requests. */
+function mountComponent(questions: NormalizedQuestion[]) {
+	const tui = {
+		renderRequests: 0,
+		requestRender() {
+			tui.renderRequests++;
+		},
+		terminal: { rows: 24, columns: 80 },
+	};
+	const results: Array<AskUserAnswer[] | null> = [];
+	const component = createQuestionnaireComponent(
+		questions,
+		tui as unknown as TUI,
+		plainTheme,
+		(answers) => results.push(answers),
+	);
+	const type = (keys: string[]): void => keys.forEach((key) => component.handleInput(key));
+	const screen = (width = 60): string => component.render(width).join("\n");
+	return { component, tui, results, type, screen };
 }
 
 const ESC = "\x1b";
@@ -222,4 +247,83 @@ test("every rendered line fits a narrow terminal", () => {
 			);
 		}
 	}
+});
+
+test("the component reuses its lines for one width and re-wraps for another", () => {
+	const { component } = mountComponent([
+		question("q1", ["A very long option label that will not fit", "B"], true, "A long description"),
+	]);
+
+	const wide = component.render(80);
+	assert.equal(component.render(80), wide, "the same width returns the cached lines");
+
+	const narrowWidth = 20;
+	for (const line of component.render(narrowWidth)) {
+		assert.ok(
+			visibleWidth(line) <= narrowWidth,
+			`line "${line}" exceeds width ${narrowWidth} (${visibleWidth(line)})`,
+		);
+	}
+});
+
+test("a consumed key redraws the component and an unknown key does not", () => {
+	const { component, tui, screen } = mountComponent([question("q1", ["A", "B"], true)]);
+	assert.match(screen(), /\[ \] 1\. A/);
+
+	component.handleInput("1");
+	assert.equal(tui.renderRequests, 1);
+	assert.match(screen(), /\[v\] 1\. A/);
+
+	component.handleInput("x");
+	assert.equal(tui.renderRequests, 1);
+});
+
+test("Escape resolves the component with null", () => {
+	const { component, results } = mountComponent([question("q1", ["A", "B"])]);
+
+	component.handleInput(ESC);
+
+	assert.deepEqual(results, [null]);
+});
+
+test("Enter on Submit resolves only once every question is answered", () => {
+	const { results, type } = mountComponent([question("q1", ["A", "B"])]);
+
+	// Two options, then the Other row, then Submit.
+	type([DOWN, DOWN, DOWN, ENTER]);
+	assert.deepEqual(results, [], "an incomplete questionnaire stays open");
+
+	type(["2", ENTER]);
+	assert.deepEqual(results, [
+		[{ questionId: "q1", header: "Q1", selected: [{ index: 2, label: "B" }], customAnswer: null }],
+	]);
+});
+
+test("the Other editor rejects a blank value and saves typed text", () => {
+	const { results, type, screen } = mountComponent([question("q1", ["A", "B"])]);
+
+	type(["0", SPACE, ENTER]);
+	assert.match(screen(), /Your answer:/, "a blank value keeps the editor open");
+	assert.match(screen(), /Enter a value or press Esc to discard/);
+
+	type(["D", "u", "c", "k", ENTER]);
+	assert.doesNotMatch(screen(), /Your answer:/);
+	assert.match(screen(), /0\. Other: Duck/);
+
+	type([ENTER]);
+	assert.deepEqual(results, [
+		[{ questionId: "q1", header: "Q1", selected: [], customAnswer: "Duck" }],
+	]);
+});
+
+test("Escape in the Other editor discards the text and keeps the questionnaire open", () => {
+	const { results, type, screen } = mountComponent([question("q1", ["A", "B"])]);
+
+	type(["0", "x", ESC]);
+	assert.deepEqual(results, [], "Escape closes the editor, not the questionnaire");
+	assert.doesNotMatch(screen(), /Your answer:/);
+	assert.doesNotMatch(screen(), /Other: x/);
+
+	type([ESC]);
+	assert.deepEqual(results, [null]);
 });
