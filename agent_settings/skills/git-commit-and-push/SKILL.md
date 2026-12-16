@@ -20,13 +20,15 @@ Skill text attached to the message is not the user's words. Invoking this skill,
    If found, report it to the user and do not commit.
 4. If the changes may cause side effects (behavior, performance, compatibility,
    integration), report them to the user and continue without waiting for confirmation.
-5. Write a concise commit message summarizing the changed files and the key
+5. If behavior changed but the version was not bumped, ask the user whether to bump it.
+6. If a related document is now stale and not updated, ask the user whether to update it.
+7. Write a concise commit message summarizing the changed files and the key
    modifications, derived from the staged diff.
    - Do not include a `Co-Authored-By:` trailer.
-6. Commit.
+8. Commit.
    - If a pre-commit hook fails, fix the cause, re-stage, and commit again;
      never use `--no-verify` or `--amend`.
-7. Push to the tracking remote branch.
+9. Push to the tracking remote branch.
    - Skip this step only when the user's own words are a commit request
      (`커밋해줘`, `commit`, `커밋`) and do not ask for a push
      (`푸시해줘`, `올려줘`, `push`, `푸시`).
