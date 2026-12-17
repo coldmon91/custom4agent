@@ -35,7 +35,7 @@ Create a task for each of these items and complete them in order:
 5. **Record approved design** — save the approved design to `docs/specs/YYYY-MM-DD-<topic>-design.md`
 6. **Spec self-review** — inline check for placeholders, contradictions, ambiguity, scope
 7. **User reviews written spec** — ask the user to review the spec file before proceeding
-8. **Follow the requested phase** — after spec approval, start implementation when requested; invoke writing-plans only for an explicit plan request or explicit acceptance of an offer to write one
+8. **Present final summary and next steps** — after spec approval, reply using the "Final summary" format below; then start implementation when requested, or invoke writing-plans only for an explicit plan request or explicit acceptance of an offer to write one
 
 ## Process Flow
 
@@ -49,10 +49,11 @@ digraph brainstorming {
     "Write design doc" [shape=box];
     "Spec self-review\n(fix inline)" [shape=box];
     "User reviews spec?" [shape=diamond];
+    "Present final summary" [shape=box];
     "Requested next phase?" [shape=diamond];
     "Start implementation" [shape=doublecircle];
     "Hand off to writing-plans" [shape=doublecircle];
-    "Ask which phase to proceed with" [shape=box];
+    "Propose next steps\n(recommended first)" [shape=box];
 
     "Explore project context" -> "Ask clarifying questions";
     "Ask clarifying questions" -> "Propose 2~3 approaches";
@@ -63,11 +64,12 @@ digraph brainstorming {
     "Write design doc" -> "Spec self-review\n(fix inline)";
     "Spec self-review\n(fix inline)" -> "User reviews spec?";
     "User reviews spec?" -> "Write design doc" [label="changes requested"];
-    "User reviews spec?" -> "Requested next phase?" [label="approved"];
+    "User reviews spec?" -> "Present final summary" [label="approved"];
+    "Present final summary" -> "Requested next phase?";
     "Requested next phase?" -> "Start implementation" [label="implementation requested"];
     "Requested next phase?" -> "Hand off to writing-plans" [label="plan explicitly requested or accepted"];
-    "Requested next phase?" -> "Ask which phase to proceed with" [label="not specified"];
-    "Ask which phase to proceed with" -> "Requested next phase?" [label="user chooses"];
+    "Requested next phase?" -> "Propose next steps\n(recommended first)" [label="not specified"];
+    "Propose next steps\n(recommended first)" -> "Requested next phase?" [label="user chooses"];
 }
 ```
 
@@ -154,16 +156,35 @@ Wait for the user's response.
 If they request changes, make them and re-run the spec self-review.
 Only proceed once the user approves.
 
+**Final summary:**
+
+The reply that follows spec approval is the wrap-up of the brainstorming.
+It contains these parts, in this order:
+
+1. **Final direction** (Korean heading: "최종 방향")
+   - Goal — one line: what is being built and why
+   - Chosen approach — which one, and why it beat the alternatives
+   - Key decisions — the choices made during the dialogue (constraints, defaults, error handling, test strategy)
+   - Out of scope — the rejected approaches and the items the dialogue or spec explicitly excluded
+   - Open risks or questions — anything still unresolved; write "없음" when there are none
+   - Spec path
+2. **Next steps** (Korean heading: "다음 단계 제안") — only when the user has not named the next phase
+   - 2 ~ 3 concrete options, recommended option first, each with a one-line reason
+   - Options can include implementation, writing an implementation plan, a prototype or spike for an open risk, or settling an open question
+   - End with a question asking which option to take, then wait for the answer
+
+When the user already named the next phase (e.g. "괜찮네, 구현하자"), still show the final direction, kept short, then proceed with that phase without the next-steps part.
+
 **Implementation hand-off:**
 
-Once the spec is approved, follow the user's requested phase:
+Once the spec is approved and the final summary is shown, follow the user's requested phase:
 
 - **Implementation requested** ("구현하자", "구현해줘", "이대로 만들어줘", "implement this"): Start implementation using the approved spec and any existing plan.
   A missing plan file does not require writing-plans or another planning approval.
   Organize implementation steps as needed without creating a separate plan document and approval phase.
 - **Plan explicitly requested or accepted:** Invoke the `writing-plans` skill and pass it the spec path.
   That skill owns the implementation plan; do not draft it here.
-- **Design approved without a next action:** Ask which phase the user wants next; approval alone is not consent to write a plan.
+- **Design approved without a next action:** Propose next steps as in "Final summary" and wait; approval alone is not consent to write a plan or to start implementation.
 - **Short agreement** ("좋아", "진행해", "go ahead"): Resolve against the preceding proposal.
   Agreement to implement means implementation; agreement to an explicit plan-writing offer means planning.
 - **Changes requested:** Revise the spec and repeat its self-review and approval.
