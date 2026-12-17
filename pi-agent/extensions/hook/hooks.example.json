@@ -1,0 +1,11 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      { "type": "command", "command": "/absolute/path/to/subscriber", "args": [], "async": true, "timeout": 15 }
+    ],
+    "PreToolUse": [],
+    "PostToolUse": [],
+    "SessionStart": [],
+    "SessionEnd": []
+  }
+}
