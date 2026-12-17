@@ -8,7 +8,7 @@ export function subscribe(pi: ExtensionAPI, hooks: Hooks) {
     const commands = hooks[name];
     if (!commands?.length) return;
     const warn = (reason: string) => {
-      const message = `[hook] ${name}: ${reason}`;
+      const message = `[hooks] ${name}: ${reason}`;
       if (ctx.hasUI) ctx.ui.notify(message, 'warning');
       else console.error(message);
     };

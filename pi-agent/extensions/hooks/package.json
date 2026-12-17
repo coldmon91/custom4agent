@@ -1,5 +1,5 @@
 {
-  "name": "pi-hook",
+  "name": "pi-hooks",
   "private": true,
   "type": "module",
   "pi": { "extensions": ["./index.ts"] },
