@@ -24,6 +24,7 @@ pi-agent/codex-usage.json
 pi-agent/install
 pi-agent/bin
 pi-agent/mcp.json
+pi-agent/hooks.json
 
 # etc
 agent_settings/skills/my-*
