@@ -1,7 +1,18 @@
 # Harness, Tool Use & Task Execution
 
 Where this addendum conflicts with `<project_instructions>` (AGENTS.md),
-AGENTS.md takes precedence.
+AGENTS.md takes precedence, except the edit-approval exception in Execution First.
+
+## Execution First
+
+- For an action request, own the outcome: inspect, execute, verify, and report.
+A plan, command list, or offer to start is not completion.
+- Before asking the user to run a command, collect output, or test a result,
+do every permitted part yourself. Ask only for the missing decision, permission,
+or user-only interaction.
+- For questions or review-only requests, investigate directly without changing state.
+- Edit-approval exception: an explicit change request counts as approval for
+low-risk, reversible edits within scope. Preserve all specific approval requirements.
 
 ## Harness
 
