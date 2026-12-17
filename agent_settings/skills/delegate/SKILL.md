@@ -1,6 +1,6 @@
 ---
 name: delegate
-description: "Delegate a coding task to another agent CLI — Codex, pi, or Claude Code — in agent mode (it edits the workspace) or review mode (read-only analysis, code review, debugging, second opinion). Use when the user asks to hand work to codex, pi, or claude, e.g. 'codex한테 리뷰 맡겨', 'pi로 구현시켜', 'claude한테 second opinion 받아줘', or invokes /delegate."
+description: "Use when the user asks to hand a coding task or review to [codex, pi, claude] (e.g. '/delegate codex review ...')"
 ---
 
 # Delegate
@@ -36,12 +36,13 @@ If the CLI or the mode is still unclear, ask before launching.
    when no session scratchpad exists). It prints the path; keep it as a plain string.
 4. **Prompt**: write `<run dir>/prompt.txt` with the file-writing tool, using the template for
    the mode below. Never put prompt text in a shell command, argument, heredoc, or pipeline.
-5. **Snapshot** (git repositories): record `git status --porcelain` of the workspace.
+5. **Snapshot** (git repositories): record `git status --porcelain --ignored` and `git diff | shasum`.
 6. **Launch**: `python3 <scripts>/run.py launch --run-dir <run dir> --cli <cli> --mode <mode>
    --model <model> --effort <effort> --workdir <workspace>`.
    An `error:` line means nothing started; report it and fix the cause (e.g. pick a model the
-   message lists).
+   message lists). If you give up, still run step 9.
 7. **Poll**: `python3 <scripts>/run.py poll --run-dir <run dir>` waits up to 120 s and prints JSON.
+   - `agent`: do not edit the workspace until the run ends.
    - Claude Code: run it with `run_in_background: true` and continue on its notification.
      Other harnesses: run it in the foreground with a tool timeout of at least 180 s.
    - `advice: "wait"`: poll again. Give the user a one-line progress note every 5 polls.
@@ -53,7 +54,8 @@ If the CLI or the mode is still unclear, ask before launching.
    Exit 0 prints the CLI's reply. A `warning:` about empty output means the prompt may not have
    arrived; say so. Exit 1 prints the log tail; report it verbatim as the error.
 9. **Cleanup**: `python3 <scripts>/run.py cleanup --run-dir <run dir>`. Report a failure.
-10. **Working tree check**: re-run `git status --porcelain` and compare with step 5.
+10. **Working tree check**: re-run both step 5 commands and compare. Writes outside the
+    repository are invisible to git.
     - `agent`: every change must sit inside the workspace and the requested scope. Report any
       file outside it immediately.
     - `review`: any new entry means the reviewer changed files. Report the paths; do not
@@ -72,7 +74,7 @@ Do not pass the user's raw request. Fill one template; always keep `[제약]` wh
 
 ```text
 [배경]
-{summary of recent conversation context, 3 ~ 15 sentences}
+{summary of recent conversation context, 3 ~ 20 sentences}
 
 [작업]
 {specific implementation task. Include named files only when the user named them.}
@@ -80,6 +82,7 @@ Do not pass the user's raw request. Fill one template; always keep `[제약]` wh
 [제약]
 - 현재 작업 디렉토리 밖의 파일을 수정하거나 생성하지 마라.
 - rm, git reset, git checkout 등 되돌릴 수 없는 명령을 실행하지 마라.
+- git commit, git push 를 실행하지 마라.
 - 요청 범위에 직접 필요한 파일만 수정해라.
 - 사용자 변경을 되돌리지 마라.
 - 새 파일은 역할별로 분리하고 한 파일은 한 책임에 집중해라.
@@ -103,7 +106,7 @@ Do not pass the user's raw request. Fill one template; always keep `[제약]` wh
 
 ```text
 [배경]
-{summary of recent conversation context, 3 ~ 15 sentences}
+{summary of recent conversation context, 3 ~ 20 sentences}
 
 [작업]
 {specific read-only analysis task. Let the reviewer choose the scope unless the user named files.}
