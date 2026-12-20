@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { visibleWidth } from "@earendil-works/pi-tui";
-import { workingGoalWidget } from "./working-goal-widget.ts";
+import { workingGoalWidget } from "../../extensions/progress-status/working-goal-widget.ts";
 
 for (const width of [0, 1, 2, 3, 20, 30, 40, 80, 120]) {
   test(`the purpose widget stays on one line within ${width} columns`, () => {

@@ -3,5 +3,5 @@
   "private": true,
   "type": "module",
   "pi": { "extensions": ["./index.ts"] },
-  "scripts": { "test": "node --test hooks.test.ts" }
+  "scripts": { "test": "node --test ../../tests/hooks/hooks.test.ts" }
 }

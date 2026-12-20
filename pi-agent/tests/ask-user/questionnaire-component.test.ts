@@ -7,10 +7,10 @@ import {
 	createQuestionnaireComponent,
 	handleQuestionnaireKey,
 	renderQuestionnaire,
-} from "./questionnaire-component.ts";
-import { QuestionnaireState } from "./questionnaire-state.ts";
-import type { KeyHooks } from "./questionnaire-component.ts";
-import type { AskUserAnswer, NormalizedQuestion, RenderTheme } from "./types.ts";
+} from "../../extensions/ask-user/questionnaire-component.ts";
+import { QuestionnaireState } from "../../extensions/ask-user/questionnaire-state.ts";
+import type { KeyHooks } from "../../extensions/ask-user/questionnaire-component.ts";
+import type { AskUserAnswer, NormalizedQuestion, RenderTheme } from "../../extensions/ask-user/types.ts";
 
 /** Passes text through untouched so assertions can match plain strings. */
 const plainTheme: RenderTheme = {

@@ -12,6 +12,13 @@ import type { PendingAction } from "./types.ts";
 /** Keeps the classifier prompt bounded on long sessions. */
 const TRANSCRIPT_CHAR_BUDGET = 12_000;
 const ARGUMENT_CHAR_LIMIT = 800;
+const USER_CHAR_LIMIT = 4_000;
+
+function userExcerpt(text: string): string {
+  if (text.length <= USER_CHAR_LIMIT) return text;
+  const half = USER_CHAR_LIMIT / 2;
+  return text.slice(0, half) + " … [truncated] … " + text.slice(-half);
+}
 
 function truncate(text: string, limit: number): string {
   return text.length <= limit ? text : `${text.slice(0, limit)}… [truncated]`;
@@ -38,6 +45,7 @@ function userText(content: unknown): string | undefined {
  */
 function renderHistory(ctx: ExtensionContext): string {
   const lines: string[] = [];
+  let latestUser = -1;
 
   for (const entry of ctx.sessionManager.getBranch()) {
     if (entry.type !== "message") continue;
@@ -46,7 +54,10 @@ function renderHistory(ctx: ExtensionContext): string {
 
     if (message.role === "user") {
       const text = userText(message.content);
-      if (text) lines.push(`USER: ${truncate(text, ARGUMENT_CHAR_LIMIT)}`);
+      if (text?.trim()) {
+        latestUser = lines.length;
+        lines.push(`USER: ${userExcerpt(text)}`);
+      }
       continue;
     }
 
@@ -61,14 +72,18 @@ function renderHistory(ctx: ExtensionContext): string {
     }
   }
 
-  // Drop the oldest lines first so the most recent intent always survives.
-  let rendered = lines.join("\n");
-  while (rendered.length > TRANSCRIPT_CHAR_BUDGET && lines.length > 1) {
-    lines.shift();
-    rendered = lines.join("\n");
+  // Reserve the latest request before filling the remaining budget, preserving order.
+  const kept: string[] = [];
+  let remaining = TRANSCRIPT_CHAR_BUDGET - (latestUser < 0 ? 0 : lines[latestUser].length + 1);
+  for (let index = lines.length - 1; index >= 0; index--) {
+    const line = lines[index];
+    if (index !== latestUser) {
+      remaining -= line.length + 1;
+      if (remaining < 0) continue;
+    }
+    kept.push(line);
   }
-
-  return rendered.length > 0 ? rendered : "(no prior messages)";
+  return kept.reverse().join("\n") || "(no prior messages)";
 }
 
 export function buildClassifierRequest(

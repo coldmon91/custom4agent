@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 
-import { isAutoApproved } from "./fast-path.ts";
-import { createPermissionPolicyLoader, getPermissionPolicyPath, parsePermissionPolicy } from "./permission-policy.ts";
-import { isAutoApprovedShellCommand } from "./shell/screen.ts";
+import { isAutoApproved } from "../../extensions/auto-mode-gate/fast-path.ts";
+import { createPermissionPolicyLoader, getPermissionPolicyPath, parsePermissionPolicy } from "../../extensions/auto-mode-gate/permission-policy.ts";
+import { isAutoApprovedShellCommand } from "../../extensions/auto-mode-gate/shell/screen.ts";
 
 const baseline = JSON.parse(readFileSync(getPermissionPolicyPath(), "utf8"));
 let root: string;

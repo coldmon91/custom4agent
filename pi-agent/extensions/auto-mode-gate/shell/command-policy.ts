@@ -81,5 +81,6 @@ export const SENSITIVE_PATH_PATTERNS: readonly RegExp[] = [
 ];
 
 export function looksSensitive(text: string): boolean {
-  return SENSITIVE_PATH_PATTERNS.some((pattern) => pattern.test(text));
+  const path = text.replaceAll("\\", "/");
+  return SENSITIVE_PATH_PATTERNS.some((pattern) => pattern.test(path));
 }

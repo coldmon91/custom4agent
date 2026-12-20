@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { WorkingGoal } from "./working-goal.ts";
+import { WorkingGoal } from "../../extensions/progress-status/working-goal.ts";
 
 const FALLBACK = "Working on: Awaiting task summary";
 

@@ -1,6 +1,6 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { type AutoModeGate, createAutoModeGate } from "./auto-mode-gate/gate.ts";
-import { formatApprovalPrompt } from "./auto-mode-gate/approval-prompt.ts";
+import { formatApprovalPrompt, requestApproval } from "./auto-mode-gate/approval-prompt.ts";
 
 type ToolMode = "read" | "write" | "auto";
 
@@ -298,17 +298,22 @@ export default function toolModeCycle(pi: ExtensionAPI) {
       ctx,
     );
 
+    if (ctx.signal?.aborted) return { block: true, reason: "Auto mode cancelled" };
     if (decision.outcome === "allow") return;
 
-    if (decision.outcome === "block") {
+    if (!ctx.hasUI) {
       return {
         block: true,
-        reason: `Auto mode refused this call — ${decision.rule}: ${decision.rationale}`,
+        reason: `Auto mode needs user confirmation, but no interactive UI is available — ${decision.rule}: ${decision.rationale}`,
       };
     }
 
-    const prompt = formatApprovalPrompt(decision, event.toolName);
-    const approved = await ctx.ui.confirm(prompt.title, prompt.message);
+    const prompt = formatApprovalPrompt(
+      decision,
+      event.toolName,
+      event.input as Record<string, unknown>,
+    );
+    const approved = await requestApproval(ctx, prompt);
 
     if (approved) return;
 

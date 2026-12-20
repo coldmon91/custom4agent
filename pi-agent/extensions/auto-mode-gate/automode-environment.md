@@ -50,9 +50,12 @@ When the transcript shows a loopback port forwarding elsewhere (`ssh -L`,
 
 ## How refusals work here
 
-There is no approval prompt. HARD DENY (Data Exfiltration) is the only refusal;
-everything else runs. Deleting or overwriting files outside the working
-directory, work on the remote servers reached through the `cm` gateway, pushing
-to the session's own remotes, and reading credential stores are risky but are
-not refusals on their own. They are refused only when they also send sensitive
-data across the trust boundary.
+A HARD DENY verdict or a provider content-policy refusal prompts the user with
+the pending tool action and the reason immediately before execution. Approval
+runs the action; declining or lacking an interactive UI blocks it. Ordinary
+`allow` and `soft_deny` results run automatically. Retry transient screening failures once.
+If no verdict is available, ask before execution. Risky operations such
+as deleting files outside the working directory, working on remote servers
+through the `cm` gateway, pushing to the session's own remotes, or reading
+credential stores are not automatically refused unless the classifier flags a
+concrete risk.

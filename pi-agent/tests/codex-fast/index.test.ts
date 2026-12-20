@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import codexFast from "./index.ts";
+import codexFast from "../../extensions/codex-fast/index.ts";
 
 const codex = { id: "gpt-codex", provider: "openai-codex", api: "openai-codex-responses" };
 const other = { ...codex, provider: "openai", api: "openai-responses" };

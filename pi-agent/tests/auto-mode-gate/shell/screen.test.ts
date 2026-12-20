@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { after, before, test } from "node:test";
 
-import { isAutoApprovedShellCommand } from "./screen.ts";
-import type { ScreenContext } from "./screen.ts";
+import { isAutoApprovedShellCommand } from "../../../extensions/auto-mode-gate/shell/screen.ts";
+import type { ScreenContext } from "../../../extensions/auto-mode-gate/shell/screen.ts";
 
 let root: string;
 let context: ScreenContext;
@@ -292,7 +292,7 @@ test("writes that would plant code a screened command later runs are classified"
   assert.equal(screened("cp -R sub/ ."), false, "fills a directory that holds .git");
 
   const previous = process.env.PATH;
-  process.env.PATH = `${join(root, "repo", "bin")}:${previous}`;
+  process.env.PATH = `${join(root, "repo", "bin")}${delimiter}${previous}`;
   try {
     assert.equal(screened("printf x > bin/cat"), false, "a file in a PATH directory");
     assert.equal(screened("printf x > sub/notes.txt"), true);

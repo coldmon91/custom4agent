@@ -6,6 +6,7 @@
  * sees the transcript and the screener follows the user's model switches.
  */
 
+import { setTimeout as delay } from "node:timers/promises";
 import type { UserMessage } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { getClassifierConfig } from "./classifier-config.ts";
@@ -18,6 +19,10 @@ const VERDICTS: ReadonlySet<string> = new Set(["allow", "soft_deny", "hard_deny"
 
 /** The screener could not answer: an outage, an abort, or a reply with no verdict. */
 export class ClassifierUnavailableError extends Error {}
+class TransientClassifierError extends ClassifierUnavailableError {}
+
+const RETRY_DELAY_MS = 350;
+const TRANSIENT_FAILURE = /\b(?:408|429|500|502|503|504|ETIMEDOUT|ECONNRESET|EAI_AGAIN|timeout(?:error)?|timed out|rate limit(?:ed)?|fetch failed|network error|socket hang up|(?:provider|service|temporarily) unavailable)\b/i;
 
 /**
  * The provider refused to judge the request on content grounds. That says
@@ -35,7 +40,8 @@ export function isContentRefusal(errorMessage: string): boolean {
 
 /** Sorts a failed screener call into a refusal or an outage. */
 function screenerFailure(detail: string): Error {
-  return isContentRefusal(detail) ? new ClassifierRefusedError(detail) : new ClassifierUnavailableError(detail);
+  if (isContentRefusal(detail)) return new ClassifierRefusedError(detail);
+  return TRANSIENT_FAILURE.test(detail) ? new TransientClassifierError(detail) : new ClassifierUnavailableError(detail);
 }
 
 function assistantText(content: unknown): string {
@@ -89,26 +95,35 @@ export async function classify(
     timestamp: Date.now(),
   };
 
-  // No `temperature`: openai-codex rejects the parameter outright, and a
-  // rejected call degrades the whole gate to its unavailable-fallback.
   const { reasoning, timeoutMs } = getClassifierConfig();
-  let response;
+  const screen = async () => {
+    ctx.signal?.throwIfAborted();
+    let response;
+    try {
+      response = await ctx.modelRegistry.complete(
+        model,
+        { systemPrompt, messages: [message] },
+        { signal: ctx.signal, timeoutMs, reasoning },
+      );
+    } catch (error) {
+      if (error instanceof Error) {
+        const status = "status" in error ? error.status : "code" in error ? error.code : "";
+        throw screenerFailure([status, error.name, error.message].join(" ").trim());
+      }
+      throw screenerFailure(String(error));
+    }
+    ctx.signal?.throwIfAborted();
+    if (response.stopReason === "aborted" || response.stopReason === "error") {
+      throw screenerFailure(response.errorMessage ?? "classifier call failed");
+    }
+    return parseVerdict(assistantText(response.content));
+  };
+
   try {
-    response = await ctx.modelRegistry.complete(
-      model,
-      { systemPrompt, messages: [message] },
-      { signal: ctx.signal, timeoutMs, reasoning },
-    );
+    return await screen();
   } catch (error) {
-    throw screenerFailure(error instanceof Error ? error.message : String(error));
+    if (!(error instanceof TransientClassifierError)) throw error;
+    await delay(RETRY_DELAY_MS, undefined, { signal: ctx.signal });
+    return screen();
   }
-
-  if (response.stopReason === "aborted") {
-    throw new ClassifierUnavailableError("classifier call was aborted");
-  }
-  if (response.stopReason === "error") {
-    throw screenerFailure(response.errorMessage ?? "classifier call failed");
-  }
-
-  return parseVerdict(assistantText(response.content));
 }

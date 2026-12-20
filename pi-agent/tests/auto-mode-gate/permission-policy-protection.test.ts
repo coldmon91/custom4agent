@@ -5,11 +5,11 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 
-import { isAutoApproved, requiresPermissionPolicyApproval } from "./fast-path.ts";
-import { createAutoModeGate } from "./gate.ts";
-import { getPermissionPolicy } from "./permission-policy.ts";
-import { isAutoApprovedShellCommand, isReadOnlyShellCommand } from "./shell/screen.ts";
-import type { PendingAction } from "./types.ts";
+import { isAutoApproved, requiresPermissionPolicyApproval } from "../../extensions/auto-mode-gate/fast-path.ts";
+import { createAutoModeGate } from "../../extensions/auto-mode-gate/gate.ts";
+import { getPermissionPolicy } from "../../extensions/auto-mode-gate/permission-policy.ts";
+import { isAutoApprovedShellCommand, isReadOnlyShellCommand } from "../../extensions/auto-mode-gate/shell/screen.ts";
+import type { PendingAction } from "../../extensions/auto-mode-gate/types.ts";
 
 let root: string;
 const policy = getPermissionPolicy();

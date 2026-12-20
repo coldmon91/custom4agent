@@ -49,3 +49,8 @@ pi-agent/extensions/corgi.js
 # Skill script dev tooling (typescript, @types/node)
 agent_settings/skills/*/scripts/node_modules/
 .serena/
+
+# Temporary dumps and skill sync artifacts
+.tmp-exaone*
+agent_settings/skills/.trash/
+agent_settings/skills/synced/

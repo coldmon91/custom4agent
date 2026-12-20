@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { after, before, test } from "node:test";
 
-import { isAutoApproved } from "./fast-path.ts";
-import type { TrustBoundary } from "./types.ts";
+import { isAutoApproved } from "../../extensions/auto-mode-gate/fast-path.ts";
+import type { TrustBoundary } from "../../extensions/auto-mode-gate/types.ts";
 
 let root: string;
 let boundary: TrustBoundary;
@@ -52,6 +52,7 @@ test("shell commands are screened, and PowerShell is not screened at all", () =>
 
 test("writes to credential-shaped paths are classified even inside the directory", () => {
   assert.equal(check("write", { path: "sub/.env" }), false);
+  assert.equal(check("write", { path: "sub\\.env.local" }), false);
   assert.equal(check("edit", { path: "sub/auth.json" }), false);
 });
 
@@ -81,7 +82,7 @@ test("writes that would plant code a screened command later runs are classified"
   assert.equal(check("edit", { path: ".git/hooks/pre-commit" }), false);
 
   const previous = process.env.PATH;
-  process.env.PATH = `${join(boundary.cwd, "bin")}:${previous}`;
+  process.env.PATH = `${join(boundary.cwd, "bin")}${delimiter}${previous}`;
   try {
     assert.equal(check("write", { path: "bin/cat" }), false, "a file in a PATH directory");
     assert.equal(check("write", { path: "sub/cat" }), true);

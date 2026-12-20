@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { BeforeAgentStartEvent } from "@earendil-works/pi-coding-agent";
-import { addWorkingGoalGuideline, WORKING_GOAL_GUIDELINE } from "./working-goal-prompt.ts";
+import { addWorkingGoalGuideline, WORKING_GOAL_GUIDELINE } from "../../extensions/progress-status/working-goal-prompt.ts";
 
 function promptEvent(forceSystemPrompt?: string): BeforeAgentStartEvent {
   return {

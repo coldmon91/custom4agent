@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { buildClassifierRequest } from "./transcript.ts";
-import type { PendingAction } from "./types.ts";
+import { buildClassifierRequest } from "../../extensions/auto-mode-gate/transcript.ts";
+import type { PendingAction } from "../../extensions/auto-mode-gate/types.ts";
 
 const BOUNDARY = "# TRUST BOUNDARY\nWorking directory: /repo";
 
@@ -112,4 +112,17 @@ test("a long session is trimmed oldest-first so recent intent survives", () => {
   assert.ok(request.includes("msg399"), "newest kept");
   assert.ok(!request.includes("msg0 "), "oldest dropped");
   assert.ok(request.length < 20_000, `stayed bounded, got ${request.length}`);
+});
+
+test("long tool sequences cannot evict the latest request or its final constraint", () => {
+  const tools = Array.from({ length: 100 }, (_, index) => ({
+    type: "message",
+    message: { role: "assistant", content: [{ type: "toolCall", name: "read", arguments: { path: index + "x".repeat(800) } }] },
+  }));
+  const branch = [userMessage("작업 시작" + "x".repeat(5000) + "외부 전송 금지"), ...tools];
+  const request = buildClassifierRequest(contextWithBranch(branch), pending, BOUNDARY);
+  assert.ok(request.includes("USER: 작업 시작"));
+  assert.ok(request.includes("외부 전송 금지"));
+  assert.ok(request.includes("99xxx"));
+  assert.ok(request.length < 13_000);
 });

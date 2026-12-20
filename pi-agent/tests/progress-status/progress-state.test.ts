@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ProgressState } from "./progress-state.ts";
+import { ProgressState } from "../../extensions/progress-status/progress-state.ts";
 
 test("elapsed time advances without inventing new events or a stalled state", () => {
   const state = new ProgressState();

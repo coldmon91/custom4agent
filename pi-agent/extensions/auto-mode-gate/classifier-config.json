@@ -3,9 +3,8 @@
     "Auto-mode screener settings. Edited here, applied on the next screened call — no restart, no /reload.",
     "The screener is always the session's own model; no other provider sees the transcript.",
     "reasoning: off | minimal | low | medium | high | xhigh | max, for screener calls only.",
-    "timeoutMs: give up on a screener call after this long; the call then runs.",
-    "An outage or an unusable reply lets the call run. A provider refusing to judge it on content",
-    "grounds (e.g. Codex 'flagged for possible cybersecurity risk') blocks it.",
+    "timeoutMs: limit per screening attempt. Retry transient failures once.",
+    "Flagged actions, refusals and missing verdicts require user confirmation.",
     "Run /automode to see the model in use."
   ],
   "_measured": [

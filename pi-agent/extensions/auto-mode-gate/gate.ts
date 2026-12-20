@@ -4,11 +4,10 @@
  * Reproduces Claude Code's auto-mode decision order for pi:
  *   1. read-only work and writes inside a trusted root are approved without a model call
  *   2. everything else is judged by the session's own model against the auto-mode ruleset
- *   3. `allow` and `soft_deny` run. Only `hard_deny` is refused.
+ *   3. `allow` and `soft_deny` run. Flagged or unscreened actions require confirmation.
  *
- * There is no approval dialog. The classifier's allow is the yes. A soft
- * denial is the same yes: the model did not choose a hard refusal. A hard
- * denial still blocks, and so does a provider refusing to judge the call.
+ * A soft denial is not a refusal: the model did not choose a hard denial.
+ * The user makes the final decision on flagged actions in Auto mode.
  *
  * The gate owns no mode state. `tool-mode-cycle` decides when to consult it,
  * which keeps one `tool_call` handler authoritative and avoids the extension
@@ -16,7 +15,7 @@
  */
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { ClassifierRefusedError, ClassifierUnavailableError, classify } from "./classifier.ts";
+import { ClassifierRefusedError, classify } from "./classifier.ts";
 import { getClassifierConfig, getClassifierConfigPath } from "./classifier-config.ts";
 import { isAutoApproved, trustedRootsFor } from "./fast-path.ts";
 import { getPermissionPolicy, getPermissionPolicyPath } from "./permission-policy.ts";
@@ -27,9 +26,6 @@ import { captureTrustBoundary } from "./trust-boundary.ts";
 import type { GateDecision, PendingAction, TrustBoundary } from "./types.ts";
 
 export type { GateDecision } from "./types.ts";
-
-/** Keeps a provider's refusal text short enough for the block reason. */
-const REFUSAL_DETAIL_LIMIT = 160;
 
 export interface AutoModeGate {
   /** Re-snapshots the trust boundary. Call on session start and session tree changes. */
@@ -50,35 +46,6 @@ export function createAutoModeGate(pi: ExtensionAPI): AutoModeGate {
       boundary = await captureTrustBoundary(pi, ctx.cwd);
     }
     return boundary;
-  }
-
-  /**
-   * A former approval request. The dialog is disabled, so the call proceeds.
-   * The rule is kept on the allow result for diagnostics.
-   */
-  function allowWithoutPrompt(rule: string): GateDecision {
-    return { outcome: "allow", rule };
-  }
-
-  /**
-   * Chosen when the classifier itself cannot answer. Proceeding is preferred
-   * over a dialog the user does not use, and over blocking a transient outage.
-   */
-  function fallbackForUnavailableClassifier(_ctx: ExtensionContext, _detail: string): GateDecision {
-    return allowWithoutPrompt("Classifier Unavailable");
-  }
-
-  /**
-   * The provider declined to judge the call on content grounds. Passing it would
-   * let exactly the riskiest calls through, so it blocks like a hard denial.
-   */
-  function blockForRefusedClassifier(detail: string): GateDecision {
-    const firstSentence = detail.split(/(?<=[.!?])\s/, 1)[0].slice(0, REFUSAL_DETAIL_LIMIT);
-    return {
-      outcome: "block",
-      rule: "Screener Refused",
-      rationale: `The session model refused to judge this call (${firstSentence})`,
-    };
   }
 
   return {
@@ -144,23 +111,17 @@ export function createAutoModeGate(pi: ExtensionAPI): AutoModeGate {
           ),
         );
       } catch (error) {
-        if (error instanceof ClassifierRefusedError) return blockForRefusedClassifier(error.message);
-        const detail =
-          error instanceof ClassifierUnavailableError
-            ? error.message
-            : `classifier call failed: ${error instanceof Error ? error.message : String(error)}`;
-        return fallbackForUnavailableClassifier(ctx, detail);
-      }
-
-      if (result.verdict === "allow") {
-        return { outcome: "allow", rule: result.rule };
+        if (error instanceof ClassifierRefusedError) {
+          return { outcome: "ask", rule: "Screener Refused", rationale: "모델 제공자가 이 작업의 안전 심사를 거절했습니다." };
+        }
+        return { outcome: "ask", rule: "Classifier Unavailable", rationale: "자동 안전 검사를 완료하지 못했습니다." };
       }
 
       if (result.verdict === "hard_deny") {
-        return { outcome: "block", rule: result.rule, rationale: result.rationale };
+        return { outcome: "ask", rule: result.rule, rationale: result.rationale };
       }
 
-      return allowWithoutPrompt(result.rule);
+      return { outcome: "allow", rule: result.rule };
     },
   };
 }

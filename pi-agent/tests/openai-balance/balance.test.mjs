@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { availableCents } from './grants.ts';
-import { registerBalance } from './index.ts';
+import { availableCents } from '../../extensions/openai-balance/grants.ts';
+import { registerBalance } from '../../extensions/openai-balance/index.ts';
 
 const columns = ['Balance', 'State'];
 test('adds remaining USD only, including thousands separators', () => {

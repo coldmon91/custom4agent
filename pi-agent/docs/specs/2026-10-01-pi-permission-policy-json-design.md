@@ -40,4 +40,4 @@ UI 없는 세션에서 정책 수정은 차단.
 - [x] 직접 쓰기·셸 쓰기·심볼릭 링크·UI 없는 승인 차단 검증.
 - [x] 정책 조회와 기존 Git staging 동작 보존 검증.
 
-설정 필드 및 제한 사항은 `pi-agent/extensions/auto-mode-gate/permission-policy.md`에 기록.
+설정 필드 및 제한 사항은 [자동 승인 정책 참조](../reference/auto-mode-permission-policy.md)에 기록.

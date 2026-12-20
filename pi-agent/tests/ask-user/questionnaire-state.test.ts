@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { QuestionnaireState } from "./questionnaire-state.ts";
-import type { NormalizedQuestion } from "./types.ts";
+import { QuestionnaireState } from "../../extensions/ask-user/questionnaire-state.ts";
+import type { NormalizedQuestion } from "../../extensions/ask-user/types.ts";
 
 function question(
 	id: string,

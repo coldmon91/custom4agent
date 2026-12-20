@@ -5,8 +5,7 @@
 /** What the gate concluded for one pending tool call. */
 export type GateDecision =
   | { outcome: "allow"; rule?: string }
-  | { outcome: "ask"; rule: string; rationale: string }
-  | { outcome: "block"; rule: string; rationale: string };
+  | { outcome: "ask"; rule: string; rationale: string };
 
 /** Verdict vocabulary of the Claude Code auto-mode ruleset. */
 export type ClassifierVerdict = "allow" | "soft_deny" | "hard_deny";

@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { loadHooks } from './config.ts';
-import { subscribe } from './subscriptions.ts';
+import { loadHooks } from '../../extensions/hooks/config.ts';
+import { subscribe } from '../../extensions/hooks/subscriptions.ts';
 
 function setup(t) {
   const dir = mkdtempSync(join(tmpdir(), 'pi-hooks-test-'));
@@ -82,7 +82,7 @@ test('shutdown cancels async work before final delivery', async t => {
 test('Pi discovers the extension in an isolated agent directory', t => {
   const { dir, register, capture, events } = setup(t);
   mkdirSync(join(dir, 'extensions'));
-  symlinkSync(import.meta.dirname, join(dir, 'extensions', 'hooks'));
+  symlinkSync(resolve(import.meta.dirname, '../../extensions/hooks'), join(dir, 'extensions', 'hooks'));
   register({ SessionStart: [capture] });
   const result = spawnSync('pi', ['--offline', '--agent-dir', dir, '--no-mcp', '--no-session', '--no-context-files', '--mode', 'rpc'], {
     cwd: dir, input: '{"type":"get_state"}\n', encoding: 'utf8', timeout: 8000,

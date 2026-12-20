@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import askUser, { isNestedToolCall, normalizeQuestions } from "./index.ts";
-import type { AskUserAnswer, AskUserInput, AskUserResult } from "./types.ts";
+import askUser, { isNestedToolCall, normalizeQuestions } from "../../extensions/ask-user/index.ts";
+import type { AskUserAnswer, AskUserInput, AskUserResult } from "../../extensions/ask-user/types.ts";
 
 interface CapturedTool {
 	name: string;

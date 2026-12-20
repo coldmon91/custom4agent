@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { collapseCommand } from "./collapse-command.ts";
+import { collapseCommand } from "../../extensions/bash-call-collapse/collapse-command.ts";
 
 test("single-line command hides nothing", () => {
 	assert.deepEqual(collapseCommand("ls -la"), { firstLine: "ls -la", hiddenLineCount: 0 });
