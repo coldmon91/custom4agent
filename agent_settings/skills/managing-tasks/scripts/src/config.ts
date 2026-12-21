@@ -3,7 +3,13 @@ import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { TaskError } from "./errors.ts";
 
-export interface Settings {
+/** Day thresholds of `sync-status`: last activity within `activeDays` → in_progress, within `holdingDays` → holding, older → pending. */
+export interface StatusRules {
+  activeDays: number;
+  holdingDays: number;
+}
+
+export interface Settings extends StatusRules {
   vault: string;
   tasks: string;
   templates: string;
@@ -17,6 +23,7 @@ export interface Config extends Settings {
 
 export const DEFAULT_TASKS = "Tasks";
 export const DEFAULT_TEMPLATES = "Templates";
+export const DEFAULT_STATUS_RULES: StatusRules = { activeDays: 14, holdingDays: 28 };
 
 /** `MANAGING_TASKS_SETTINGS` overrides the location (used by tests). */
 export function settingsPath(): string {
@@ -43,7 +50,26 @@ export function readSettings(path = settingsPath()): Settings | undefined {
     vault: value.vault,
     tasks: typeof value.tasks === "string" ? value.tasks : DEFAULT_TASKS,
     templates: typeof value.templates === "string" ? value.templates : DEFAULT_TEMPLATES,
+    ...parseStatusRules(value, path),
   };
+}
+
+function dayCount(value: unknown, key: keyof StatusRules, path: string): number {
+  if (value === undefined) return DEFAULT_STATUS_RULES[key];
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 1) {
+    throw new TaskError("config_invalid", `\`${key}\` must be a positive integer (days)`, { path, [key]: value });
+  }
+  return value;
+}
+
+/** Missing keys fall back to the defaults so settings written before these keys keep working. */
+function parseStatusRules(value: Partial<Record<keyof Settings, unknown>>, path: string): StatusRules {
+  const activeDays = dayCount(value.activeDays, "activeDays", path);
+  const holdingDays = dayCount(value.holdingDays, "holdingDays", path);
+  if (holdingDays <= activeDays) {
+    throw new TaskError("config_invalid", "`holdingDays` must be greater than `activeDays`", { path, activeDays, holdingDays });
+  }
+  return { activeDays, holdingDays };
 }
 
 export function resolveConfig(settings: Settings, path = settingsPath()): Config {

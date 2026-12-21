@@ -5,7 +5,7 @@ import { TaskError } from "./errors.ts";
 import { parseIssueNumber } from "./redmine-refs.ts";
 import { parseAgent } from "./session.ts";
 import type { CommonOptions } from "./task-context.ts";
-import { isStatus, STATUSES, type TaskStatus } from "./task-store.ts";
+import { isStatus, OPEN_STATUSES, STATUSES, type TaskStatus } from "./task-store.ts";
 import { addCommits, searchCommits } from "./commands/commit.ts";
 import { createTask, parsePriority } from "./commands/create.ts";
 import { initVault } from "./commands/init.ts";
@@ -18,6 +18,7 @@ import { touchSession } from "./commands/record-session.ts";
 import { addIssue, listIssues, recordIssueUpdates } from "./commands/redmine.ts";
 import { renameTask } from "./commands/rename.ts";
 import { addSubtask, completeSubtask } from "./commands/subtask.ts";
+import { syncStatus } from "./commands/sync-status.ts";
 import { editTags } from "./commands/tag.ts";
 import { findTask, summarize } from "./task-store.ts";
 
@@ -26,9 +27,11 @@ const USAGE = `node tasks.mjs <command> [args] [options]   (all output is JSON)
   config                                   show settings and resolved paths
   init [--vault P] [--tasks D] [--templates D]   onboarding: settings, folders, templates, base, sample
   list [--status todo,archived,...|all]    tasks with fields and subtask progress, plus unmanaged entries
+                                           (default: todo,in_progress,holding,pending)
+  sync-status [--apply]                    status of open tasks from session logs and work logs; --apply moves them
   find <task>                              resolve a task (name substring, --exact name, or task-id)
   create --title T [--redmine N] [--priority P]
-  move <task> <todo|in_progress|done|archived> [--result L]... [--allow-pending]
+  move <task> <todo|in_progress|holding|pending|done|archived> [--result L]... [--allow-pending]
   rename <task> --to T
   log <task> [--item L]... [--cause L]... [--subtask S]
   progress <task> --current L [--remaining L] [--blocked L]
@@ -54,7 +57,8 @@ const OPTIONS = {
   item: { type: "string", multiple: true }, cause: { type: "string", multiple: true }, subtask: { type: "string" },
   current: { type: "string" }, remaining: { type: "string" }, blocked: { type: "string" },
   add: { type: "string", multiple: true }, remove: { type: "string", multiple: true },
-  repo: { type: "string" }, line: { type: "string", multiple: true }, help: { type: "boolean", short: "h" },
+  repo: { type: "string" }, line: { type: "string", multiple: true }, apply: { type: "boolean" },
+  help: { type: "boolean", short: "h" },
 } as const;
 
 type Values = ReturnType<typeof parseArgs<{ options: typeof OPTIONS; allowPositionals: true }>>["values"];
@@ -65,7 +69,7 @@ function need(value: string | undefined, what: string): string {
 }
 
 function parseStatuses(value: string | undefined): TaskStatus[] {
-  if (value === undefined) return ["todo", "in_progress"];
+  if (value === undefined) return [...OPEN_STATUSES];
   if (value === "all") return [...STATUSES];
   const statuses = value.split(",").map((item) => item.trim());
   const invalid = statuses.filter((item) => !isStatus(item));
@@ -91,6 +95,8 @@ function run(args: string[]): Record<string, unknown> {
   switch (command) {
     case "list":
       return listTaskRows(config, parseStatuses(values.status));
+    case "sync-status":
+      return syncStatus(config, { apply: values.apply ?? false }, options);
     case "find":
       return { task: summarize(findTask(config, task(), options)) };
     case "create":

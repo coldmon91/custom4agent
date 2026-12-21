@@ -1,14 +1,28 @@
 ---
 name: managing-tasks
-description: "Use when the user wants to create, start, log progress on, finish, or list their work tasks (업무 Task) in the Obsidian vault Tasks folder. Trigger on '태스크 만들어줘', 'Task 추가', '이거 시작할게', '오늘 한 일 기록해줘', '작업 로그 남겨줘', '하위 작업 추가', 'subtask', '커밋 기록', '레드마인 번호 연결', '끝났어', '완료 처리', '보관', '보류', '접자', 'archive', '진행 중인 작업 뭐 있어', '할 일 목록', '태스크 관리 처음 설정', 'onboarding'."
+description: "Use when the user wants to create, start, log progress on, finish, or list their work tasks (업무 Task) in the Obsidian vault Tasks folder. Trigger on '태스크 만들어줘', 'Task 추가', '이거 시작할게', '오늘 한 일 기록해줘', '작업 로그 남겨줘', '하위 작업 추가', 'subtask', '커밋 기록', '레드마인 번호 연결', '끝났어', '완료 처리', '보관', '보류', '접자', 'archive', '진행 중인 작업 뭐 있어', '할 일 목록', '멈춘 작업', '상태 갱신', '태스크 상태 정리', '태스크 관리 처음 설정', 'onboarding'."
 ---
 # Managing Tasks — Obsidian Task Notes
 
 ## Overview
 
-Tasks live in per-status folders of the vault: `<Tasks>/<YYYY>/{todo,in_progress,done,archived}/<Task name>/<Task name>.md`.
+Tasks live in per-status folders of the vault: `<Tasks>/<YYYY>/{todo,in_progress,holding,pending,done,archived}/<Task name>/<Task name>.md`.
 `scripts/tasks.mjs` makes all file changes; the skill decides what to record and asks for confirmation.
 Section headings and status values are Korean and must stay as-is: `## 배경` (background), `## 목표` (goal), `## 작업 로그` (work log), `## 결과` (result), `### 원인 분석` (root cause), `### 진행 상태` (progress status), `### Redmine`.
+
+## Statuses
+
+| Status | Meaning | Set by |
+|---|---|---|
+| `todo` | No record of starting: no `started`, work log, or session about it | create, sync |
+| `in_progress` | Last activity within `activeDays` (default 14) | sync, start, work sync |
+| `holding` | Was in progress; last activity `activeDays` + 1 to `holdingDays` (default 28) days ago | sync |
+| `pending` | Last activity more than `holdingDays` days ago | sync |
+| `done` | Finished: recorded commits pushed, or Redmine resolved/closed, or the user says so | sync + Complete |
+| `archived` | Set aside on request (cancelled or shelved); never touched by sync | user only |
+
+- Activity = `started`, `### YYYY-MM-DD` work log entries (task and subtasks), and Claude Code, Codex, and pi session records naming the Task (title, task-id, or Redmine `#N`). Session records that count: the user's own messages, note-writing `tasks.mjs` commands (`log`, `progress`, `subtask`, `commit add`, `session`), and `git commit`
+- `activeDays` and `holdingDays` live in `~/.config/managing-tasks/setting.json`. Change them only on the user's request
 
 ## Language
 
@@ -59,7 +73,8 @@ Frontmatter, folder moves, names, logs, progress, subtasks, commits, and Redmine
 | Create | `tasks create --title "<title>" [--redmine N] [--priority low\|medium\|high\|critical]` |
 | Start | `tasks move <task> in_progress` |
 | Complete | `tasks move <task> done --result "<result>"...` ("Complete" below) |
-| Archive | `tasks move <task> archived` (set aside without completing: on hold or cancelled. No result or subtask check; fills only `end-date`) |
+| Status sync | `tasks sync-status --apply` ("Status sync" below; without `--apply` it only previews) |
+| Archive | `tasks move <task> archived` (set aside without completing: shelved or cancelled. No result or subtask check; fills only `end-date`) |
 | Revert | `tasks move <task> <previous status>` (dates adjusted to the target status; same when leaving `archived`) |
 | Log | `tasks log <task> --item "<sentence>"... [--cause "<cause>"...] [--subtask <name>]` |
 | Progress | `tasks progress <task> --current "…" --remaining "…" --blocked "…"` |
@@ -70,7 +85,7 @@ Frontmatter, folder moves, names, logs, progress, subtasks, commits, and Redmine
 | Rename | `tasks rename <task> --to "<new title>"` |
 | Priority | `tasks priority <task> <value>` |
 | Tag | `tasks tag <task> [--add <tag>]... [--remove <tag>]...` |
-| List | `tasks list [--status todo,in_progress,done,archived\|all]` |
+| List | `tasks list [--status todo,in_progress,holding,pending,done,archived\|all]` |
 
 - Pass only what the user gave. Do not guess goal, background, or priority
 - Unnamed references ("that one", "it's done") mean the Task handled most recently in the conversation
@@ -134,10 +149,22 @@ Runs after any action that changed the Task note, except create, if the Task has
 6. A newly recorded resolved or closed status is a completion signal. In work sync, follow "Automatic status transition"; otherwise ask at the end of the report whether to complete (only if the Task is not `done`)
 7. Nothing new → say nothing. Lookup failure (auth error, etc.) → skip only this check and show the login command from the error
 
+**Status sync**
+
+Runs before List and work sync, and when the user asks to refresh statuses. Moves without confirmation (user decision).
+1. `tasks sync-status --apply`. It scans session logs from the last `holdingDays` days and moves open Tasks (`todo`, `in_progress`, `holding`, `pending`) per "Statuses". It never records the session and never touches `done` or `archived`
+   - Ignored by the script: agent prose and other tool calls (reports and tooling talk name Tasks too), lookup and filing commands (`list`, `find`, `move`, `sync-status`, ...), commands quoted inside scripts or heredocs, messages naming 3 or more Tasks, sessions in temporary folders, mentions of a `todo` Task on or before its creation day, and Redmine numbers shared by several Tasks (`sharedIssues`)
+   - Commits: besides `git-commit`, the script reads branch names in the notes (`브랜치 x`, `x 브랜치`, `fix/x`) and looks for them in clones of the Task's sessions and clones named like the title prefix (`stream_vault - …` → `stream_vault`, `session` → `session-rs`), next to any session's clone. A branch merged into the remote default branch, or present on origin, yields commits (`discovered`); `--apply` records them in `git-commit`
+   - A commit URL whose remote moved (GitLab migration) is checked in the clone with the same repository name
+2. `doneCandidates` (every commit on a remote branch, no open subtask, `- [ ]`, or `남은 일`) → complete now: draft `--result` from the work log, `tasks move <task> done --result "…"`, then `progress --current 완료`. If `needs_confirmation` appears, ask instead
+3. Tasks with a Redmine number: a resolved or closed issue (issue_get) with no open items → complete the same way
+4. Report every change: `<Task> <from> → <to> — <grounds>`. Grounds = `evidence.lastActivity` and where it came from (`lastLog`, `lastSession.agent`). For completions include the recorded `## 결과` and any `discovered` branch. Also one line each for `pushedWithRemaining` (pushed, but `남은 일` or open items keep it open: name them and ask whether they are still needed), `failures`, `legacySkipped`, and any `scan.<agent>.error`
+5. Commits with `pushed: null` (no local clone found) are not evidence. Mention them only if the user asks why a Task is not done
+
 **Work sync (skill invoked without a request)**
 
 Reflect this conversation's work into the related Task.
-1. Identify the Task. Candidates: all `todo` and `in_progress` from `tasks list`, preferring `in_progress`. Also match `unmanaged` by name
+1. Identify the Task. Candidates: all open Tasks from `tasks list`, preferring `in_progress`. Also match `unmanaged` by name
    - Strong grounds: a Redmine number in the conversation, branch, or commit message is among the Task's numbers (`redmine list`), or the conversation names the Task
    - Weak grounds: the worked repository or component name matches the Task title's `<prefix> -`
 2. Exactly one strong match → update now. Only weak or several → show candidates and ask (closest first). None → ask whether to create a new Task
@@ -148,8 +175,8 @@ Reflect this conversation's work into the related Task.
 **Automatic status transition (work sync only)**
 
 When the conditions are met, `move` without confirmation. Legacy-format Tasks are excluded. `archived` is never automatic, only on request.
-- Start (`todo` → `in_progress`): this conversation did real work on the Task (code change, investigation result, or commit)
-- Complete (`in_progress` → `done`): no incomplete subtasks and no `- [ ]`, AND at least one of:
+- Start (`todo`, `holding`, or `pending` → `in_progress`): this conversation did real work on the Task (code change, investigation result, or commit)
+- Complete (open → `done`): no incomplete subtasks and no `- [ ]`, AND at least one of:
   - One or more subtasks, all done (`subtasks.done == total` in `tasks list`)
   - The `redmine` issue is resolved or closed (issue_get). Empty `redmine` = not met
   - Evidence (commits, passing tests, etc.) that every `## 목표` item was achieved in this conversation. Empty `## 목표` = not met
@@ -162,7 +189,7 @@ When the conditions are met, `move` without confirmation. Legacy-format Tasks ar
 - If the user asks to revert, `move` to the previous status
 
 **List**
-- From `tasks list`, show names by status with `redmine`, `started`, and subtask progress (`done/total`). Default scope: `todo`, `in_progress`. `archived` only on request
+- Run "Status sync" first, then `tasks list`. Show names by status with `redmine`, `started`, and subtask progress (`done/total`). Default scope: `todo`, `in_progress`, `holding`, `pending`. `done` and `archived` only on request
 - Tasks with `redmine`: also show current status via issue_get. Record nothing
 - Show every Task. Never skip or summarize, even when there are many
 - `unmanaged` (a note or folder outside `<YYYY>/<status>/` that the script cannot manage): list all paths separately and ask whether to move them to the canonical location. After approval, move to `<status>/<name>/<name>.md` matching the note's `status`. No `status` → ask the user
@@ -192,3 +219,6 @@ A single `.md` or folder without frontmatter (`legacy: true`, e.g. `done/session
 | Adding a subtask as a separate Task or a body checklist | `subtask add` |
 | A value starting with `-`, such as `--item -v …` | `--item=-v …` |
 | Showing part of the list or ignoring `unmanaged` | Report every Task and `unmanaged` |
+| Moving a Task to `holding` or `pending` by hand because it looks idle | `sync-status --apply`; the dates decide |
+| Completing a `doneCandidates` Task that has `pushed: null` or `doneBlockedBy` | Only Tasks listed in `doneCandidates` |
+| Using `archived` for an idle Task | Idle is `holding`/`pending`; `archived` only on request |

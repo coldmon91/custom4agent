@@ -8,8 +8,10 @@ import { getScalar, hasFrontmatter } from "./frontmatter.ts";
 import { containsName, nfc, sameName } from "./names.ts";
 import { parseText } from "./text-file.ts";
 
-export const STATUSES = ["todo", "in_progress", "done", "archived"] as const;
+export const STATUSES = ["todo", "in_progress", "holding", "pending", "done", "archived"] as const;
 export type TaskStatus = (typeof STATUSES)[number];
+/** Not finished or set aside: the default list scope and the statuses `sync-status` decides. */
+export const OPEN_STATUSES: readonly TaskStatus[] = ["todo", "in_progress", "holding", "pending"];
 
 const YEAR = /^\d{4}$/;
 const TASK_ID = /^\d{4}-\d{6}$/;
@@ -117,7 +119,7 @@ export function findTask(config: Config, query: string, options: FindOptions = {
 
   if (matches.length === 1) return matches[0];
   if (matches.length === 0) {
-    const active = all.filter((ref) => ref.status === "todo" || ref.status === "in_progress");
+    const active = all.filter((ref) => OPEN_STATUSES.includes(ref.status));
     throw new TaskError("not_found", `no task matches "${query}"`, { query, candidates: active.map(summarize) });
   }
   throw new TaskError("ambiguous", `${matches.length} tasks match "${query}"`, { query, candidates: matches.map(summarize) });

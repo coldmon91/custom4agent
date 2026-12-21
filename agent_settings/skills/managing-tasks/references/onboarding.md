@@ -7,6 +7,7 @@ Run when the config file (`~/.config/managing-tasks/setting.json`) is missing, t
 - If `tasks config` succeeds, show the current setting. If the user named a different vault, confirm before changing it
 - No config file → ask for the vault path. Do not guess
 - Folder names default to `Tasks` and `Templates`. Pass them as options only when the user named others
+- `init` also writes the status-sync thresholds `activeDays` (14) and `holdingDays` (28) to the config file. Settings written before these keys existed use the same defaults
 
 ## 2. Run
 

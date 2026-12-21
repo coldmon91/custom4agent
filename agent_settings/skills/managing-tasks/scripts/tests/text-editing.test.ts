@@ -90,3 +90,11 @@ test("remote URLs map to commit pages", () => {
   assert.equal(commitWebUrl("ssh://git@github.com/o/r.git", "a1b2c3d"), "https://github.com/o/r/commit/a1b2c3d");
   assert.equal(commitWebUrl("https://bitbucket.org/o/r.git", "a1b2c3d"), null);
 });
+
+test("splitCommands keeps quoted separators and drops heredoc bodies", async () => {
+  const { splitCommands } = await import("../src/shell-commands.ts");
+  assert.deepEqual(splitCommands(`cd /a && node t.mjs log "x && y"; git commit -m 'a;b' || true | cat`), [
+    "cd /a", `node t.mjs log "x && y"`, "git commit -m 'a;b'", "true", "cat",
+  ]);
+  assert.deepEqual(splitCommands("python3 - <<'EOF'\nnode t.mjs log x\nEOF\nls"), ["python3 -", "ls"]);
+});

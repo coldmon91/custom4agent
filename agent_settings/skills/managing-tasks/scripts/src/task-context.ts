@@ -10,6 +10,8 @@ import { readTextFile, writeTextFile, type TextDoc } from "./text-file.ts";
 export interface CommonOptions extends FindOptions {
   agent?: Agent;
   date: string;
+  /** Leave `agent-session` alone: a bulk status sync is not work on each task it moves. */
+  skipSession?: boolean;
 }
 
 export interface OpenTask {
@@ -54,7 +56,7 @@ export function recordSession(lines: string[], agent: Agent | undefined): Sessio
 }
 
 export function saveTask(task: OpenTask, options: CommonOptions): SessionResult {
-  const session = recordSession(task.doc.lines, options.agent);
+  const session = options.skipSession ? { skipped: "not recorded by sync-status" } : recordSession(task.doc.lines, options.agent);
   writeTextFile(task.notePath, task.doc);
   return session;
 }

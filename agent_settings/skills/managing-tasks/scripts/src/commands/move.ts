@@ -15,10 +15,12 @@ export interface MoveInput {
   to: TaskStatus;
   result?: string[];
   allowPending?: boolean;
+  /** `started` to set when it is empty, instead of the move date (sync-status passes the first activity date). */
+  startedOn?: string;
 }
 
 /** Subtask notes not yet done plus unchecked boxes in the task note. */
-function pendingItems(ref: TaskRef, lines: string[]): string[] {
+export function pendingItems(ref: TaskRef, lines: string[]): string[] {
   const pending: string[] = [];
   for (const item of getList(lines, "subtask")) {
     const name = subtaskName(item);
@@ -30,7 +32,7 @@ function pendingItems(ref: TaskRef, lines: string[]): string[] {
 }
 
 /** Dates follow the target state, so any move (including out of archived) leaves them consistent. */
-function applyStatusDates(lines: string[], to: TaskStatus, date: string): void {
+function applyStatusDates(lines: string[], to: TaskStatus, date: string, startedOn = date): void {
   if (to === "archived") {
     // Keeps started as is: an archived task may never have begun.
     setScalar(lines, "end-date", date);
@@ -41,7 +43,7 @@ function applyStatusDates(lines: string[], to: TaskStatus, date: string): void {
     setScalar(lines, "end-date", "");
     return;
   }
-  if (!getScalar(lines, "started")) setScalar(lines, "started", date);
+  if (!getScalar(lines, "started")) setScalar(lines, "started", startedOn);
   setScalar(lines, "end-date", to === "done" ? date : "");
 }
 
@@ -81,7 +83,7 @@ export function moveTask(config: Config, input: MoveInput, options: CommonOption
   }
 
   setScalar(doc.lines, "status", input.to);
-  applyStatusDates(doc.lines, input.to, options.date);
+  applyStatusDates(doc.lines, input.to, options.date, input.startedOn);
   if (input.to === "done") replaceResult(doc.lines, input.result!);
 
   // Move first so a locked folder leaves the note untouched; restore the folder if the write fails.

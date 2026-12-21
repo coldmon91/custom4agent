@@ -4,8 +4,8 @@ import { TaskError } from "../errors.ts";
 import { getList, getScalar, setScalar } from "../frontmatter.ts";
 import { appendBackground, backgroundLines, insertRedmineRecord, redmineRecords } from "../note-body.ts";
 import { isRedmineRecord, latestRecordTimes, relatedIssues, relatedItem } from "../redmine-refs.ts";
-import { describe, openTask, saveTask, type CommonOptions, type OpenTask } from "../task-context.ts";
-import { subtaskPath } from "../task-store.ts";
+import { describe, openTask, saveTask, type CommonOptions } from "../task-context.ts";
+import { subtaskPath, type TaskRef } from "../task-store.ts";
 import { readTextFile } from "../text-file.ts";
 import { subtaskName } from "./subtask.ts";
 
@@ -14,8 +14,8 @@ export interface IssueRef {
   source: string; // "redmine", "related" or "subtask:<name>"
 }
 
-/** Every Redmine issue the task refers to: main field, `관련:` lines, subtask notes. */
-export function taskIssues(task: OpenTask): IssueRef[] {
+/** Every Redmine issue the task refers to: main field, `관련:` lines, subtask notes. Read-only. */
+export function taskIssues(task: { ref: TaskRef; doc: { lines: string[] } }): IssueRef[] {
   const result: IssueRef[] = [];
   const main = getScalar(task.doc.lines, "redmine");
   if (main) result.push({ issue: Number(main), source: "redmine" });

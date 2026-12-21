@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import {
-  DEFAULT_TASKS, DEFAULT_TEMPLATES, isObsidianVault, readSettings, resolveConfig, settingsPath, type Config, type Settings,
+  DEFAULT_STATUS_RULES, DEFAULT_TASKS, DEFAULT_TEMPLATES, isObsidianVault, readSettings, resolveConfig, settingsPath, type Config, type Settings,
 } from "../config.ts";
 import { TaskError } from "../errors.ts";
 import { ensureDir, notesNamed } from "../file-ops.ts";
@@ -44,7 +44,9 @@ function settingsStep(input: InitInput, steps: StepResult[]): Settings {
   const vault = expandVault(input.vault);
   if (!existsSync(vault)) throw new TaskError("vault_missing", `vault not found: ${vault}`, { vault });
   if (!isObsidianVault(vault)) throw new TaskError("not_obsidian_vault", `no .obsidian folder in ${vault}`, { vault });
-  const settings: Settings = { vault, tasks: input.tasks ?? DEFAULT_TASKS, templates: input.templates ?? DEFAULT_TEMPLATES };
+  const settings: Settings = {
+    vault, tasks: input.tasks ?? DEFAULT_TASKS, templates: input.templates ?? DEFAULT_TEMPLATES, ...DEFAULT_STATUS_RULES,
+  };
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, JSON.stringify(settings, null, 2) + "\n", { encoding: "utf8", flag: "wx" });
   steps.push({ step: "settings", outcome: "created", path });

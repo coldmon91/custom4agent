@@ -84,6 +84,16 @@ export function appendLog(lines: string[], date: string, items: string[]): void 
   lines.splice(position, 0, `### ${date}`, ...toBullets(items));
 }
 
+/** Dates of the `### YYYY-MM-DD` entries in `## 작업 로그`. */
+export function logDates(lines: string[]): string[] {
+  const log = findHeading(lines, 2, SECTION.log);
+  if (!log) return [];
+  const end = sectionEnd(lines, log.index);
+  return headings(lines)
+    .filter((heading) => heading.level === 3 && heading.index > log.index && heading.index < end && DATE_TITLE.test(heading.title))
+    .map((heading) => heading.title);
+}
+
 export function appendCause(lines: string[], items: string[]): void {
   appendToSection(lines, ensureLogSubsection(lines, LOG_SUBSECTION.cause), toBullets(items));
 }
@@ -93,6 +103,22 @@ export interface ProgressSnapshot {
   remaining: string;
   blocked: string;
   date: string;
+}
+
+const PROGRESS_REMAINING = /^\s*-\s*남은 일:\s*(.*)$/;
+const NOTHING_REMAINING = "없음";
+
+/** `남은 일` of the progress snapshot; null when absent or `없음`. */
+export function progressRemaining(lines: string[]): string | null {
+  const log = findHeading(lines, 2, SECTION.log);
+  if (!log) return null;
+  const heading = findHeading(lines, 3, LOG_SUBSECTION.progress, log.index, sectionEnd(lines, log.index));
+  if (!heading) return null;
+  for (const line of lines.slice(heading.index + 1, sectionEnd(lines, heading.index))) {
+    const value = PROGRESS_REMAINING.exec(line)?.[1].trim();
+    if (value !== undefined) return value === "" || value === NOTHING_REMAINING ? null : value;
+  }
+  return null;
 }
 
 export function replaceProgress(lines: string[], snapshot: ProgressSnapshot): void {

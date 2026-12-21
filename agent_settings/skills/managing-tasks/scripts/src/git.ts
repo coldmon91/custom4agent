@@ -16,6 +16,15 @@ function runGit(repo: string, args: string[]): string {
   }
 }
 
+/** Like runGit, but a failure (not a repository, unknown commit) is just null. */
+export function tryGit(repo: string, args: string[]): string | null {
+  try {
+    return runGit(repo, args);
+  } catch {
+    return null;
+  }
+}
+
 /** `git@host:path.git`, `ssh://git@host:22/path.git`, `https://user@host/path.git` → host + path. */
 export function parseRemote(url: string): { host: string; path: string } | null {
   const trimmed = url.trim().replace(/\.git$/, "").replace(/\/+$/, "");
@@ -82,4 +91,11 @@ export function sameCommit(a: string, b: string): boolean {
   const left = a.toLowerCase();
   const right = b.toLowerCase();
   return left.length > 0 && right.length > 0 && (left.startsWith(right) || right.startsWith(left));
+}
+
+/** `origin/<default>` from `origin/HEAD`, else origin/main or origin/master; null without one. */
+export function remoteDefaultBranch(repo: string): string | null {
+  const head = tryGit(repo, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]);
+  if (head) return head;
+  return ["origin/main", "origin/master"].find((ref) => tryGit(repo, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]) !== null) ?? null;
 }

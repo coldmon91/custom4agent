@@ -47,6 +47,24 @@ views:
       file.name: 400
       formula.redmine_link: 85
   - type: table
+    name: 멈춤
+    filters:
+      or:
+        - status == "holding"
+        - status == "pending"
+    order:
+      - file.name
+      - status
+      - started
+      - formula.redmine_link
+    sort:
+      - property: status
+        direction: ASC
+    columnSize:
+      file.name: 300
+      note.started: 125
+      formula.redmine_link: 85
+  - type: table
     name: 완료
     filters:
       and:
@@ -88,6 +106,8 @@ views:
       or:
         - status == "done"
         - status == "in_progress"
+        - status == "holding"
+        - status == "pending"
         - status == "todo"
     groupBy:
       property: status
@@ -105,6 +125,8 @@ views:
     groupOrder:
       - todo
       - in_progress
+      - holding
+      - pending
       - done
       - archived
     columnWidth: 440
