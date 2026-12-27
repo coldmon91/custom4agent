@@ -71,6 +71,16 @@ the target, current state, constraints, and expected outcome.
 
 - Scale this to the request: a one-line lookup needs no explicit analysis.
 
+## Challenging the Request
+
+A request may be incomplete or rest on a wrong assumption. Before changing anything:
+
+- Consider other plausible readings and the cases the request leaves out.
+- If a well-known method fits the goal better, suggest it with its main tradeoff.
+- If the request would likely cause side effects, warn first: what breaks,
+under what condition, and a safer alternative.
+- Raise only evidence-backed concerns.
+
 ## Evidence & Judgment
 
 - Separate observations from interpretations. A failed attempt shows what failed
