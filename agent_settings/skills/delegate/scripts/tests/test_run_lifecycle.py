@@ -20,7 +20,11 @@ class RunLifecycleTest(unittest.TestCase):
         self.addCleanup(self.base.cleanup)
         self.workdir = Path(self.base.name) / "work"
         self.workdir.mkdir()
-        self.env = {**os.environ, "PATH": f"{FAKES}{os.pathsep}{os.environ['PATH']}"}
+        self.env = {
+            **os.environ,
+            "PATH": f"{FAKES}{os.pathsep}{os.environ['PATH']}",
+            "FAKE_CODEX_EFFORT_FLAG": "0",
+        }
 
     def run_py(self, *args, env=None):
         return subprocess.run(
@@ -55,6 +59,7 @@ class RunLifecycleTest(unittest.TestCase):
         report = self.poll(run_dir)
         self.assertEqual((report["state"], report["exit_code"], report["advice"]), ("exited", 0, "done"))
         self.assertIn("-s read-only", report["log_tail"])
+        self.assertIn("-c model_reasoning_effort=high", report["log_tail"])
 
         result = self.run_py("result", "--run-dir", run_dir)
         self.assertEqual((result.returncode, result.stdout), (0, "echo:hello"))
@@ -62,6 +67,16 @@ class RunLifecycleTest(unittest.TestCase):
         cleaned = self.run_py("cleanup", "--run-dir", run_dir)
         self.assertEqual(cleaned.returncode, 0, cleaned.stderr)
         self.assertFalse(Path(run_dir).exists())
+
+    def test_codex_uses_native_effort_when_available(self):
+        run_dir = self.prepare()
+        launched = self.launch(run_dir, env={**self.env, "FAKE_CODEX_EFFORT_FLAG": "1"})
+        self.assertEqual(launched.returncode, 0, launched.stderr)
+
+        report = self.poll(run_dir)
+        self.assertEqual(report["exit_code"], 0)
+        self.assertIn("--effort high", report["log_tail"])
+        self.assertNotIn("model_reasoning_effort", report["log_tail"])
 
     def test_failure_is_reported(self):
         run_dir = self.prepare()

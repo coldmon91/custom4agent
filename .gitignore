@@ -24,6 +24,8 @@ pi-agent/codex-usage.json
 pi-agent/install
 pi-agent/bin
 pi-agent/mcp.json
+/pi-agent/mcp-cache.json
+/pi-agent/mcp-npx-cache.json
 pi-agent/hooks.json
 
 # etc

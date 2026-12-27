@@ -1,6 +1,7 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -30,13 +31,15 @@ class ExpectedArgvTest(unittest.TestCase):
         return PROFILES[cli].build(mode, "m", "e", OUTPUT)
 
     def test_codex(self):
-        agent = self.build("codex", Mode.AGENT)
+        with patch("cli_profiles._codex_supports_effort", return_value=False):
+            agent = self.build("codex", Mode.AGENT)
+            review = self.build("codex", Mode.REVIEW)
         self.assertEqual(agent.argv, [
             "codex", "-a", "never", "e", "--skip-git-repo-check", "-s", "workspace-write",
             "-m", "m", "-c", "model_reasoning_effort=e", "-o", str(OUTPUT), "-",
         ])
         self.assertEqual(agent.stdout_target, StdoutTarget.LOG)
-        self.assertIn("read-only", self.build("codex", Mode.REVIEW).argv)
+        self.assertIn("read-only", review.argv)
 
     def test_pi(self):
         self.assertEqual(self.build("pi", Mode.AGENT).argv, [
@@ -65,7 +68,10 @@ class ReviewIsReadOnlyTest(unittest.TestCase):
     def test_no_write_grant_in_any_review_argv(self):
         self.assertEqual(set(PROFILES), set(WRITE_GRANTS))
         for cli, profile in PROFILES.items():
-            with self.subTest(cli=cli):
+            with (
+                self.subTest(cli=cli),
+                patch("cli_profiles._codex_supports_effort", return_value=True),
+            ):
                 tokens = argv_tokens(profile.build(Mode.REVIEW, "m", "e", OUTPUT).argv)
                 self.assertFalse(tokens & WRITE_GRANTS[cli], tokens & WRITE_GRANTS[cli])
 

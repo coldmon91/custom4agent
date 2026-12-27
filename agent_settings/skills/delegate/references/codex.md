@@ -37,5 +37,8 @@ review:
 
 ## Behavior
 
+- `run.py` passes the selected level as `codex exec --effort` when the installed CLI
+  advertises it (introduced in [Codex CLI 0.180.0](https://github.com/openai/codex/releases/tag/rust-v0.180.0)).
+  If the flag is unavailable or help cannot be read, it uses `-c model_reasoning_effort=<level>`.
 - Sandboxed: `agent` runs with `workspace-write`, `review` with `read-only`.
 - The log grows while Codex works, so `poll` asks the user after 10 minutes without log growth.

@@ -6,6 +6,7 @@ write access by a mistyped shell command.
 
 from __future__ import annotations
 
+import subprocess
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -44,11 +45,36 @@ class CliProfile:
         return self.name
 
 
+CODEX_HELP_TIMEOUT_S = 5
+
+
+def _codex_supports_effort() -> bool:
+    try:
+        help_result = subprocess.run(
+            ["codex", "exec", "--help"],  # noqa: S607 — use the same PATH as launch
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=CODEX_HELP_TIMEOUT_S,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return help_result.returncode == 0 and any(
+        line.lstrip().startswith("--effort ") for line in help_result.stdout.splitlines()
+    )
+
+
 def build_codex(mode: Mode, model: str, effort: str, output_path: Path) -> LaunchSpec:
     sandbox = "workspace-write" if mode is Mode.AGENT else "read-only"
+    effort_args = (
+        ["--effort", effort]
+        if _codex_supports_effort()
+        else ["-c", f"model_reasoning_effort={effort}"]
+    )
     argv = [
         "codex", "-a", "never", "e", "--skip-git-repo-check", "-s", sandbox,
-        "-m", model, "-c", f"model_reasoning_effort={effort}",
+        "-m", model, *effort_args,
         "-o", str(output_path),
         # Trailing `-` makes stdin the whole prompt instead of an appended block.
         "-",

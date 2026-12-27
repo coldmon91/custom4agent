@@ -18,7 +18,10 @@ absolute location and call the scripts with absolute paths: `python3 <scripts>/r
 
 - `<cli>`: `codex`, `pi`, or `claude`.
 - `<mode>`: `agent` (may modify files in the workspace) or `review` (analysis only).
-- `-m`, `-e`: model and effort. User-specified values always take precedence.
+- `-m`, `-e`: model and reasoning effort. User-specified values always take precedence.
+  For Codex, choose a level from the model's `EFFORTS` column.
+
+Example: `/delegate codex review -e high "Review the current changes for regressions"`
 
 Without explicit arguments, infer CLI and mode from the request.
 Choose `agent` only when the user clearly asks for changes to be made; otherwise `review`.
