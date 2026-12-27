@@ -89,7 +89,8 @@ def describe(model: dict) -> dict:
 
 
 def list_models(options) -> list[dict]:
-    catalog = parse_catalog(load_raw(options, ["codex", "debug", "models"]))
+    raw = load_raw(options, ["codex", "debug", "models"], encoding="utf-8")
+    catalog = parse_catalog(raw)
     usable = [model for model in catalog if is_usable(model)]
     if not usable:
         raise ModelSourceError(
