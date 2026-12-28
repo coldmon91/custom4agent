@@ -24,6 +24,7 @@ function harness(first: Reply, approved = false, hasUI = true, retry = first) {
     on: (name: string, handler: Handler) => handlers.set(name, handler),
     registerFlag() {},
     registerCommand() {},
+    registerTool() {},
     registerShortcut() {},
     exec: async () => ({ code: 0, stdout: "", stderr: "" }),
   } as never);

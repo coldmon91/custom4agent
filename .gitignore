@@ -28,6 +28,7 @@ pi-agent/mcp.json
 /pi-agent/mcp-cache.json
 /pi-agent/mcp-npx-cache.json
 pi-agent/hooks.json
+pi-agent/extensions/cmd-mode/config.local.json*
 
 # etc
 agent_settings/skills/my-*

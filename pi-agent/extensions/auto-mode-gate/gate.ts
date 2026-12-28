@@ -20,6 +20,7 @@ import { getClassifierConfig, getClassifierConfigPath } from "./classifier-confi
 import { isAutoApproved, trustedRootsFor } from "./fast-path.ts";
 import { getPermissionPolicy, getPermissionPolicyPath } from "./permission-policy.ts";
 import { getClassifierSystemPrompt, renderTrustBoundary } from "./ruleset.ts";
+import { isReadOnlyShellCommand } from "./shell/screen.ts";
 import { getTrustedRoots, getTrustedRootsPath } from "./trusted-roots.ts";
 import { buildClassifierRequest } from "./transcript.ts";
 import { captureTrustBoundary } from "./trust-boundary.ts";
@@ -32,13 +33,22 @@ export interface AutoModeGate {
   captureBoundary(ctx: ExtensionContext): Promise<void>;
   /** Judges one pending tool call. */
   evaluate(action: PendingAction, ctx: ExtensionContext): Promise<GateDecision>;
+  /** Whether a shell command only reads, judged without a model call. Unclear commands count as writing. */
+  isReadOnlyShell(command: string, ctx: ExtensionContext): Promise<boolean>;
   /** Name of the model the gate would use, for status and diagnostics. */
   describeClassifier(ctx: ExtensionContext): string;
   /** Config file location plus anything wrong with it, for `/automode`. */
   describeConfig(ctx: ExtensionContext): string;
 }
 
-export function createAutoModeGate(pi: ExtensionAPI): AutoModeGate {
+/**
+ * `delegatedRequests` is given only in a worker session, where it supplies the
+ * user's own requests in place of the orders that arrive as user messages.
+ */
+export function createAutoModeGate(
+  pi: ExtensionAPI,
+  delegatedRequests?: () => readonly string[],
+): AutoModeGate {
   let boundary: TrustBoundary | undefined;
 
   async function boundaryFor(ctx: ExtensionContext): Promise<TrustBoundary> {
@@ -51,6 +61,11 @@ export function createAutoModeGate(pi: ExtensionAPI): AutoModeGate {
   return {
     async captureBoundary(ctx) {
       boundary = await captureTrustBoundary(pi, ctx.cwd);
+    },
+
+    async isReadOnlyShell(command, ctx) {
+      const activeBoundary = await boundaryFor(ctx);
+      return isReadOnlyShellCommand(command, { cwd: activeBoundary.cwd, roots: trustedRootsFor(activeBoundary) });
     },
 
     describeClassifier(ctx) {
@@ -108,6 +123,7 @@ export function createAutoModeGate(pi: ExtensionAPI): AutoModeGate {
             ctx,
             action,
             renderTrustBoundary(activeBoundary, roots),
+            delegatedRequests?.(),
           ),
         );
       } catch (error) {

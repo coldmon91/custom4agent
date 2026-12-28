@@ -1,6 +1,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { KeyId } from "@earendil-works/pi-tui";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai/compat";
+import { trackAutomaticSelection } from "../src/automatic-selection";
 import { loadConfig } from "../src/config";
 import { reportSelectorFailure, SELECTOR_LOG_DIR, withSelectorDiagnostics } from "../src/diagnostics";
 import { persistDefaultModel, persistModelThinkingLevel } from "../src/global-settings";
@@ -24,8 +25,10 @@ function registerShortcut(
 
 export default function modelThinkingSelector(pi: ExtensionAPI) {
   const config = loadConfig();
+  const isAutomaticSelection = trackAutomaticSelection(pi.events);
 
   pi.on("model_select", async (event) => {
+    if (isAutomaticSelection()) return;
     await Promise.all([
       recordRecentModel(event.model.provider, event.model.id, config.maxRecentModels),
       config.persistDefaultModel
@@ -37,7 +40,7 @@ export default function modelThinkingSelector(pi: ExtensionAPI) {
   // Fires after model_select, so the effort chosen in the selector wins over the
   // level pi derives while switching models.
   pi.on("thinking_level_select", async (event, ctx) => {
-    if (!config.persistThinkingLevel || !ctx.model) return;
+    if (!config.persistThinkingLevel || !ctx.model || isAutomaticSelection()) return;
     await persistModelThinkingLevel(ctx.model.provider, ctx.model.id, event.level);
   });
 

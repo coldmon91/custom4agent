@@ -1,8 +1,14 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { type AutoModeGate, createAutoModeGate } from "./auto-mode-gate/gate.ts";
 import { formatApprovalPrompt, requestApproval } from "./auto-mode-gate/approval-prompt.ts";
+import { chooseRoleModels } from "./cmd-mode/choose-models.ts";
+import { type CmdMode, createCmdMode, type EnterOptions } from "./cmd-mode/cmd-mode.ts";
+import type { RoleModel } from "./cmd-mode/config.ts";
+import { isWorkerProcess, receiveUserRequests } from "./cmd-mode/delegation.ts";
+import { COMMANDER_PROMPT, WORKER_PROMPT } from "./cmd-mode/prompts.ts";
+import { ASK_USER_TOOL, CMD_TOOLS } from "./cmd-mode/tool-names.ts";
 
-type ToolMode = "read" | "write" | "auto";
+type ToolMode = "read" | "write" | "auto" | "cmd";
 
 type PersistedMode = ToolMode | "plan" | "readonly";
 
@@ -17,11 +23,17 @@ interface ToolModeState {
   version?: number;
   mode: PersistedMode;
   autoTools?: string[];
+  /** In cmd mode, the model selection to go back to on leaving it. */
+  returnTo?: RoleModel;
 }
 
 const READ_TOOLS = ["read", "grep", "find", "ls"];
 const DEFAULT_AUTO_TOOLS = ["read", "bash", "edit", "write", "grep", "find", "ls"];
-const MODE_ORDER: ToolMode[] = ["auto", "write", "read"];
+const COMMANDER_TOOLS = [...READ_TOOLS, ASK_USER_TOOL, ...CMD_TOOLS];
+/** The shell the gate can tell read-only commands apart for. */
+const COMMANDER_SHELL = "bash";
+const MODE_ORDER: ToolMode[] = ["auto", "write", "read", "cmd"];
+const MODE_USAGE = "auto|write|read|cmd";
 const DEFAULT_MODE: ToolMode = "auto";
 // Shell tools in preference order; the first active one drives the shell prompt.
 const SHELL_TOOLS = ["bash", "powershell"];
@@ -91,7 +103,7 @@ export function normalizeMode(state: ToolModeState | undefined): ToolMode {
 
   const mode = state.mode;
   if (mode === "read" || mode === "readonly" || mode === "plan") return "read";
-  if (mode === "write") return "write";
+  if (mode === "write" || mode === "cmd") return mode;
 
   // "auto" before STATE_VERSION 2 meant today's ungated "write".
   if (mode === "auto") return (state.version ?? 1) >= 2 ? "auto" : "write";
@@ -101,7 +113,16 @@ export function normalizeMode(state: ToolModeState | undefined): ToolMode {
 
 function parseMode(value: string | undefined): ToolMode | undefined {
   const mode = value?.trim().toLowerCase();
-  return mode === "read" || mode === "write" || mode === "auto" ? mode : undefined;
+  return MODE_ORDER.find((candidate) => candidate === mode);
+}
+
+/** Modes that replace the working tool set with a fixed one. */
+function hasFixedTools(mode: ToolMode): boolean {
+  return mode === "read" || mode === "cmd";
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 function modeStatus(mode: ToolMode, ctx: ExtensionContext): string {
@@ -112,13 +133,19 @@ function modeStatus(mode: ToolMode, ctx: ExtensionContext): string {
       return "\x1b[38;5;117m● write\x1b[0m";
     case "auto":
       return ctx.ui.theme.fg("warning", "● auto");
+    case "cmd":
+      return "\x1b[38;5;176m● cmd\x1b[0m";
   }
 }
 
 export default function toolModeCycle(pi: ExtensionAPI) {
   let currentMode: ToolMode = DEFAULT_MODE;
   let autoTools: string[] | undefined;
-  const gate: AutoModeGate = createAutoModeGate(pi);
+  let transition: Promise<unknown> = Promise.resolve();
+  // A worker started by cmd mode must not command workers of its own.
+  const userRequests = isWorkerProcess() ? receiveUserRequests(pi) : undefined;
+  const cmd: CmdMode | undefined = userRequests ? undefined : createCmdMode(pi);
+  const gate: AutoModeGate = createAutoModeGate(pi, userRequests);
 
   function getFallbackAutoTools(): string[] {
     return uniqueToolNames(DEFAULT_AUTO_TOOLS);
@@ -130,7 +157,9 @@ export default function toolModeCycle(pi: ExtensionAPI) {
   }
 
   function setStatus(ctx: ExtensionContext) {
-    ctx.ui.setStatus("tool-mode", modeStatus(currentMode, ctx));
+    const worker = cmd?.workerModel();
+    const workerLabel = worker ? ctx.ui.theme.fg("dim", ` · 실행 ${worker.id}`) : "";
+    ctx.ui.setStatus("tool-mode", `${modeStatus(currentMode, ctx)}${workerLabel}`);
   }
 
   function persistState() {
@@ -138,7 +167,52 @@ export default function toolModeCycle(pi: ExtensionAPI) {
       version: STATE_VERSION,
       mode: currentMode,
       autoTools,
+      returnTo: cmd?.returnTo(),
     });
+  }
+
+  /** Remembers the working tool set, which the fixed-tool modes hide. */
+  function rememberWorkingTools() {
+    if (!hasFixedTools(currentMode)) autoTools = uniqueToolNames(pi.getActiveTools());
+  }
+
+  function warn(message: string, ctx: ExtensionContext) {
+    if (ctx.hasUI) ctx.ui.notify(message, "warning");
+    else console.error(message);
+  }
+
+  /** Runs mode changes one after another, since entering or leaving cmd mode takes time. */
+  function serialize<T>(change: () => Promise<T>): Promise<T> {
+    const result = transition.then(change);
+    transition = result.catch(() => {});
+    return result;
+  }
+
+  async function enterCmd(ctx: ExtensionContext, options?: EnterOptions): Promise<boolean> {
+    try {
+      if (!cmd) throw new Error("a cmd-mode worker cannot start workers.");
+      await cmd.enter(ctx, options);
+      return true;
+    } catch (error) {
+      warn(`cmd mode is unavailable: ${errorMessage(error)}`, ctx);
+      return false;
+    }
+  }
+
+  async function leaveCmd(ctx: ExtensionContext) {
+    try {
+      await cmd?.leave(ctx);
+    } catch (error) {
+      warn(`Left cmd mode with a problem: ${errorMessage(error)}`, ctx);
+    }
+  }
+
+  async function stopWorker(ctx: ExtensionContext) {
+    try {
+      await cmd?.stopWorker();
+    } catch (error) {
+      warn(errorMessage(error), ctx);
+    }
   }
 
   function applyModeTools(mode: ToolMode) {
@@ -146,101 +220,162 @@ export default function toolModeCycle(pi: ExtensionAPI) {
       pi.setActiveTools(READ_TOOLS);
       return;
     }
+    if (mode === "cmd") {
+      pi.setActiveTools([...COMMANDER_TOOLS, COMMANDER_SHELL]);
+      return;
+    }
 
     pi.setActiveTools(uniqueToolNames(autoTools?.length ? autoTools : getFallbackAutoTools()));
   }
 
-  function setMode(mode: ToolMode, ctx: ExtensionContext, announce = true) {
-    if (mode === "read" && currentMode !== "read") {
-      autoTools = uniqueToolNames(pi.getActiveTools());
+  /** Returns `false`, keeping the current mode, when cmd mode is unavailable. */
+  async function changeMode(mode: ToolMode, ctx: ExtensionContext): Promise<boolean> {
+    if (mode === "cmd" && currentMode !== "cmd") {
+      if (!(await enterCmd(ctx))) return false;
+    } else if (mode !== "cmd" && currentMode === "cmd") {
+      await leaveCmd(ctx);
     }
-    if (mode !== "read" && (!autoTools || autoTools.length === 0)) {
-      autoTools = getFallbackAutoTools();
-    }
+
+    if (hasFixedTools(mode)) rememberWorkingTools();
+    if (!autoTools || autoTools.length === 0) autoTools = getFallbackAutoTools();
 
     currentMode = mode;
     applyModeTools(mode);
     setStatus(ctx);
     persistState();
-
-    if (!announce) return;
     ctx.ui.notify(`Switched to ${mode} mode`, "info");
+    return true;
   }
 
-  function cycleMode(ctx: ExtensionContext) {
-    const index = MODE_ORDER.indexOf(currentMode);
-    const nextMode = MODE_ORDER[(index + 1) % MODE_ORDER.length] ?? DEFAULT_MODE;
-    setMode(nextMode, ctx, true);
+  async function setMode(mode: ToolMode, ctx: ExtensionContext) {
+    await serialize(() => changeMode(mode, ctx));
   }
 
-  function restoreFromBranch(ctx: ExtensionContext) {
-    // An explicit --tool-mode is a per-run instruction, so it outranks whatever
-    // the session last persisted. Non-interactive callers rely on this to pin a
-    // mode they can actually complete in.
-    const requestedMode = parseMode(pi.getFlag("tool-mode") as string | undefined);
-    if (requestedMode) {
-      currentMode = requestedMode;
-      autoTools = uniqueToolNames(pi.getActiveTools());
-      applyModeTools(currentMode);
-      setStatus(ctx);
-      return;
-    }
+  async function cycleMode(ctx: ExtensionContext) {
+    await serialize(async () => {
+      const index = MODE_ORDER.indexOf(currentMode);
+      const modeAfter = (steps: number) => MODE_ORDER[(index + steps) % MODE_ORDER.length] ?? DEFAULT_MODE;
+      // Skip an unavailable mode, or the cycle could never get past it.
+      if (!(await changeMode(modeAfter(1), ctx))) await changeMode(modeAfter(2), ctx);
+    });
+  }
 
+  function savedModeState(ctx: ExtensionContext): ToolModeState | undefined {
     let savedState: ToolModeState | undefined;
-
     for (const entry of ctx.sessionManager.getBranch()) {
       if (entry.type === "custom" && entry.customType === "tool-mode") {
         savedState = entry.data as ToolModeState | undefined;
       }
     }
+    return savedState;
+  }
 
-    currentMode = normalizeMode(savedState);
+  /** Moves the models and the worker along with a restored mode. Returns the mode that took effect. */
+  async function restoreCmd(mode: ToolMode, ctx: ExtensionContext, options: EnterOptions): Promise<ToolMode> {
+    if (currentMode === "cmd") {
+      if (mode !== "cmd") {
+        await leaveCmd(ctx);
+        return mode;
+      }
+      cmd?.expireApproval();
+      await stopWorker(ctx);
+      return mode;
+    }
+    if (mode !== "cmd" || (await enterCmd(ctx, options))) return mode;
+    // The commander changes nothing itself, so read mode is the closest one that always works.
+    return "read";
+  }
+
+  async function restoreFromBranch(ctx: ExtensionContext, sessionStarted: boolean) {
+    // An explicit --tool-mode is a per-run instruction, so it outranks whatever
+    // the session last persisted. Non-interactive callers rely on this to pin a
+    // mode they can actually complete in.
+    const requestedMode = parseMode(pi.getFlag("tool-mode") as string | undefined);
+    const savedState = requestedMode ? undefined : savedModeState(ctx);
+    const leavesFixedTools = hasFixedTools(currentMode);
+    rememberWorkingTools();
+
+    const mode = await restoreCmd(requestedMode ?? normalizeMode(savedState), ctx, {
+      returnTo: savedState?.returnTo,
+      // A started session comes back with the model it was using.
+      keepModel: sessionStarted && savedState !== undefined,
+    });
     if (savedState) {
       autoTools = savedState.autoTools?.length ? uniqueToolNames(savedState.autoTools) : undefined;
-      applyModeTools(currentMode);
-    } else {
-      autoTools = uniqueToolNames(pi.getActiveTools());
     }
 
+    currentMode = mode;
+    if (requestedMode || savedState || leavesFixedTools) applyModeTools(mode);
     setStatus(ctx);
   }
 
   pi.registerFlag("tool-mode", {
-    description: "Start in a tool mode: auto (screened), write (unscreened), or read",
+    description: "Start in a tool mode: auto (screened), write (unscreened), read, or cmd (plan here, change in a worker)",
     type: "string",
     default: "",
   });
 
   pi.registerCommand("mode", {
-    description: "Set tool mode: /mode auto|write|read",
+    description: `Set tool mode: /mode ${MODE_USAGE}`,
     handler: async (args, ctx) => {
-      const mode = (args ?? "").trim().toLowerCase();
-      if (mode === "") {
+      if ((args ?? "").trim() === "") {
         ctx.ui.notify(`Current mode: ${currentMode}`, "info");
         return;
       }
-      if (mode !== "auto" && mode !== "write" && mode !== "read") {
-        ctx.ui.notify("Usage: /mode auto|write|read", "warning");
+      const mode = parseMode(args);
+      if (!mode) {
+        ctx.ui.notify(`Usage: /mode ${MODE_USAGE}`, "warning");
         return;
       }
-      setMode(mode, ctx, true);
+      await setMode(mode, ctx);
     },
   });
 
   pi.registerCommand("read", {
     description: "Switch to read mode",
-    handler: async (_args, ctx) => setMode("read", ctx, true),
+    handler: async (_args, ctx) => setMode("read", ctx),
   });
 
   pi.registerCommand("write", {
     description: "Switch to write mode (no screening)",
-    handler: async (_args, ctx) => setMode("write", ctx, true),
+    handler: async (_args, ctx) => setMode("write", ctx),
   });
 
   pi.registerCommand("auto", {
     description: "Switch to auto mode (screened)",
-    handler: async (_args, ctx) => setMode("auto", ctx, true),
+    handler: async (_args, ctx) => setMode("auto", ctx),
   });
+
+  pi.registerCommand("cmd", {
+    description: "Switch to cmd mode (plan here, change in a worker)",
+    handler: async (_args, ctx) => setMode("cmd", ctx),
+  });
+
+  if (cmd) {
+    pi.registerCommand("cmd-models", {
+      description: "Choose the planning and worker models for cmd mode",
+      handler: async (_args, ctx) => {
+        if (ctx.mode !== "tui") {
+          warn("/cmd-models needs the interactive terminal UI.", ctx);
+          return;
+        }
+        try {
+          // Loaded on use: the picker needs pi's UI packages, which this module does without.
+          const { pickRoleModel } = await import("./cmd-mode/model-picker.ts");
+          await chooseRoleModels(ctx, {
+            load: () => cmd.config(),
+            pick: pickRoleModel,
+            apply: async (role, model) => {
+              await serialize(() => cmd.setRoleModel(role, model, ctx));
+              setStatus(ctx);
+            },
+          });
+        } catch (error) {
+          warn(`Could not change the cmd mode models: ${errorMessage(error)}`, ctx);
+        }
+      },
+    });
+  }
 
   pi.registerCommand("automode", {
     description: "Inspect the auto-mode screener",
@@ -255,22 +390,31 @@ export default function toolModeCycle(pi: ExtensionAPI) {
   });
 
   pi.registerShortcut("shift+tab", {
-    description: "Cycle tool mode (auto → write → read)",
+    description: "Cycle tool mode (auto → write → read → cmd)",
     handler: async (ctx) => cycleMode(ctx),
   });
 
-  pi.on("before_agent_start", async (event) => {
-    if (currentMode === "read") {
-      return { systemPrompt: `${event.systemPrompt}\n\n${READ_MODE_PROMPT}` };
-    }
+  function modePrompts(): string[] {
+    if (currentMode === "read") return [READ_MODE_PROMPT];
+    if (currentMode === "cmd") return [COMMANDER_PROMPT];
 
     const shellTool = activeShellTool();
-    if (!shellTool) return;
+    return [
+      ...(shellTool ? [buildShellModePrompt(currentMode, shellTool)] : []),
+      ...(userRequests ? [WORKER_PROMPT] : []),
+    ];
+  }
 
-    return {
-      systemPrompt: `${event.systemPrompt}\n\n${buildShellModePrompt(currentMode, shellTool)}`,
-    };
+  pi.on("before_agent_start", async (event) => {
+    if (event.messageType === "user") cmd?.expireApproval();
+
+    const prompts = modePrompts();
+    if (prompts.length === 0) return;
+    return { systemPrompt: [event.systemPrompt, ...prompts].join("\n\n") };
   });
+
+  pi.on("agent_settled", async (_event, ctx) => stopWorker(ctx));
+  pi.on("session_shutdown", async (_event, ctx) => stopWorker(ctx));
 
   pi.on("context", async (event) => {
     return {
@@ -288,6 +432,19 @@ export default function toolModeCycle(pi: ExtensionAPI) {
       return {
         block: true,
         reason: `Read mode blocks ${event.toolName}. Switch to write or auto mode to make changes.`,
+      };
+    }
+
+    if (currentMode === "cmd") {
+      if (COMMANDER_TOOLS.includes(event.toolName)) return;
+      const command = event.toolName === COMMANDER_SHELL ? (event.input as { command?: unknown }).command : undefined;
+      if (typeof command === "string" && (await gate.isReadOnlyShell(command, ctx))) return;
+
+      return {
+        block: true,
+        reason: command === undefined
+          ? `Cmd mode blocks ${event.toolName}. Dispatch changes to the worker with cmd_dispatch.`
+          : "Cmd mode runs only shell commands it can confirm to be read-only. Use a simpler read-only command, or dispatch the work with cmd_dispatch.",
       };
     }
 
@@ -337,12 +494,12 @@ export default function toolModeCycle(pi: ExtensionAPI) {
   });
 
   pi.on("session_start", async (_event, ctx) => {
-    restoreFromBranch(ctx);
+    await serialize(() => restoreFromBranch(ctx, true));
     await gate.captureBoundary(ctx);
   });
 
   pi.on("session_tree", async (_event, ctx) => {
-    restoreFromBranch(ctx);
+    await serialize(() => restoreFromBranch(ctx, false));
     await gate.captureBoundary(ctx);
   });
 }

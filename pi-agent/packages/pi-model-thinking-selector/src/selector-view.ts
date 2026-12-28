@@ -27,6 +27,10 @@ export type SelectorViewOptions = {
   modelData: SelectableModelData;
   favoriteStore: FavoriteModelStore;
   currentThinking: string;
+  /** What the choice is for. Defaults to the session's model. */
+  title?: string;
+  /** The model marked as current. Defaults to the session's model. */
+  currentModelKey?: string;
 };
 
 /** Favorites are listed first, so the pinned rows are the leading favorites. */
@@ -49,7 +53,8 @@ export async function showModelSelector(options: SelectorViewOptions): Promise<S
     return null;
   }
 
-  const currentModelKey = ctx.model ? getModelKey(ctx.model.provider, ctx.model.id) : "";
+  const currentModelKey =
+    options.currentModelKey ?? (ctx.model ? getModelKey(ctx.model.provider, ctx.model.id) : "");
   const initialIndex = Math.max(
     0,
     models.findIndex((item) => getModelKey(item.provider, item.modelId) === currentModelKey),
@@ -280,7 +285,7 @@ export async function showModelSelector(options: SelectorViewOptions): Promise<S
         ? clampThinkingLevel(selectedModel, requestedThinking)
         : requestedThinking;
 
-      const title = `Model selector${currentModelKey ? ` · current ${currentModelKey}` : ""}`;
+      const title = `${options.title ?? "Model selector"}${currentModelKey ? ` · current ${currentModelKey}` : ""}`;
       lines.push(theme.fg("accent", "─".repeat(renderWidth)));
       pushWrappedLine(theme.fg("text", title));
       pushWrappedLine(theme.fg("muted", `Search: ${query || "(type to filter)"}`));

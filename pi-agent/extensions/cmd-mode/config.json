@@ -1,0 +1,11 @@
+{
+  "commander": {
+    "model": "openai-codex/gpt-6.2-sol",
+    "thinking": "high"
+  },
+  "worker": {
+    "model": "openai-codex/gpt-6.1-terra",
+    "thinking": "medium"
+  },
+  "workerIdleTimeoutMinutes": 10
+}
