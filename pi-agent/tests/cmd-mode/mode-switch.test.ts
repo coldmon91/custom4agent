@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { trackAutomaticSelection } from "../../packages/pi-model-thinking-selector/src/automatic-selection.ts";
 import { createConfigStore } from "../../extensions/cmd-mode/config-store.ts";
@@ -18,15 +21,24 @@ const COMMANDER = `${commander.provider}/${commander.id}`;
 const WORKER = `${worker.provider}/${worker.id}`;
 const WORKING_TOOLS = ["read", "bash", "edit", "write", "extra"];
 const originalScript = process.argv[1];
+const originalAgentDir = process.env.PI_CODING_AGENT_DIR;
+let agentDir = "";
 
 // The launcher re-runs the current script, so this makes dispatches start the fake worker.
-beforeEach(() => { process.argv[1] = FAKE_WORKER; });
+beforeEach(() => {
+  process.argv[1] = FAKE_WORKER;
+  agentDir = mkdtempSync(join(tmpdir(), "cmd-agent-"));
+  process.env.PI_CODING_AGENT_DIR = agentDir;
+});
 afterEach(() => {
   process.argv[1] = originalScript;
   delete process.env[WORKER_ENV];
+  if (originalAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+  else process.env.PI_CODING_AGENT_DIR = originalAgentDir;
+  rmSync(agentDir, { recursive: true, force: true });
 });
 
-function harness({ hasUI = true, flag = "", unavailable = [] as string[], branch = [] as Entry[], model = "test/start" } = {}) {
+function harness({ hasUI = true, flag = "", unavailable = [] as string[], branch = [] as Entry[], model = "test/start", sessionId = "main" } = {}) {
   const handlers = new Map<string, Handler>();
   const commands = new Map<string, { handler(args: string, ctx: unknown): Promise<void> }>();
   const tools = new Map<string, Tool>();
@@ -55,7 +67,7 @@ function harness({ hasUI = true, flag = "", unavailable = [] as string[], branch
       find: (provider: string, id: string) => ({ provider, id }),
       hasConfiguredAuth: (candidate: { provider: string; id: string }) => !unavailable.includes(nameOf(candidate)),
     },
-    sessionManager: { getBranch: () => branch },
+    sessionManager: { getBranch: () => branch, getSessionId: () => sessionId },
     ui: {
       theme: { fg: (_color: string, text: string) => text },
       setStatus: (_key: string, text: string) => { status = text; },
@@ -206,7 +218,14 @@ test("an order needs an approved plan, and a new request needs a new approval", 
   await assert.rejects(session.execute("cmd_dispatch"), /not approved a plan/);
 });
 
-test("orders run on a worker that can be continued until the run settles", async () => {
+async function approvePlan(session: ReturnType<typeof harness>) {
+  session.choices.push("계획 승인");
+  await session.execute("cmd_plan");
+}
+
+const continueOrder = { ...ORDER, worker: "continue" };
+
+test("orders run on a worker that can be continued", async () => {
   const session = await inCmdMode({
     branch: [{ type: "message", message: { role: "user", content: "재시도를 늘려줘" } }],
   });
@@ -221,9 +240,77 @@ test("orders run on a worker that can be continued until the run settles", async
 
   const second = await session.execute("cmd_dispatch", { ...ORDER, worker: "continue" });
   assert.match(second.content[0].text, /order 2/);
-
   await session.emit("agent_settled");
-  await assert.rejects(session.execute("cmd_dispatch", { ...ORDER, worker: "continue" }), /no worker to continue/);
+});
+
+test("a later request continues the same conversation after the worker process ended", async () => {
+  const session = await inCmdMode();
+  await approvePlan(session);
+  await session.execute("cmd_dispatch");
+  // Not awaited: the next order has to wait for the old process by itself.
+  const settled = session.emit("agent_settled");
+  assert.match((await session.execute("cmd_dispatch", continueOrder)).content[0].text, /order 2/);
+  await settled;
+
+  await session.emit("session_shutdown");
+  const resumed = harness({ branch: session.branch, model: COMMANDER });
+  await resumed.start();
+  await approvePlan(resumed);
+  assert.match((await resumed.execute("cmd_dispatch", continueOrder)).content[0].text, /order 3/);
+  assert.match((await resumed.execute("cmd_dispatch")).content[0].text, /order 1/, "a new worker starts empty");
+  await resumed.emit("session_shutdown");
+});
+
+test("a cancelled order can be continued", async () => {
+  const session = await inCmdMode();
+  await approvePlan(session);
+  const controller = new AbortController();
+  const order = session.execute("cmd_dispatch", { ...ORDER, context: ["SILENT"] }, controller.signal);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  controller.abort();
+  assert.equal((await order).isError, true);
+  assert.match((await session.execute("cmd_dispatch", continueOrder)).content[0].text, /order 2/);
+  await session.emit("session_shutdown");
+});
+
+test("another model or a forked session cannot continue the worker", async () => {
+  const session = await inCmdMode();
+  await approvePlan(session);
+  await session.execute("cmd_dispatch");
+  await session.emit("session_shutdown");
+
+  const fork = harness({ branch: [...session.branch], model: COMMANDER, sessionId: "fork" });
+  await fork.start();
+  await approvePlan(fork);
+  await assert.rejects(fork.execute("cmd_dispatch", continueOrder), /no worker to continue/);
+
+  session.branch.findLast((entry) => entry.customType === "cmd-worker")!.data.modelId = "earlier-model";
+  await assert.rejects(session.execute("cmd_dispatch", continueOrder), /worker model has changed/);
+});
+
+test("starting a worker removes only conversations past their retention", async () => {
+  const root = join(agentDir, "cmd-workers");
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const write = (session: string, name: string, ageDays: number) => {
+    mkdirSync(join(root, session), { recursive: true });
+    const file = join(root, session, name);
+    writeFileSync(file, "1");
+    const time = new Date(Date.now() - ageDays * DAY_MS);
+    utimesSync(file, time, time);
+  };
+  write("expired", "old.jsonl", 15);
+  write("mixed", "old.jsonl", 15);
+  write("mixed", "recent.jsonl", 13);
+  write("foreign", "notes.txt", 15);
+
+  const session = await inCmdMode();
+  await approvePlan(session);
+  await session.execute("cmd_dispatch");
+  await session.emit("session_shutdown");
+  assert.equal(existsSync(join(root, "expired")), false);
+  assert.deepEqual(readdirSync(join(root, "mixed")), ["recent.jsonl"]);
+  assert.deepEqual(readdirSync(join(root, "foreign")), ["notes.txt"]);
+  assert.equal(readdirSync(join(root, "main")).length, 1);
 });
 
 test("leaving cmd mode during an order stops the worker and reports the order as unfinished", async () => {

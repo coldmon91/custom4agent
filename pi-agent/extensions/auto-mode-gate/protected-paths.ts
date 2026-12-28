@@ -10,8 +10,8 @@
  */
 
 import { existsSync, statSync } from "node:fs";
-import { homedir } from "node:os";
-import { delimiter, dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { delimiter, dirname, isAbsolute, join, sep } from "node:path";
+import { agentDirectory } from "./agent-directory.ts";
 import { realResolve } from "./paths.ts";
 
 let cachedPath: string | undefined;
@@ -19,11 +19,7 @@ let cachedDirectories: string[] = [];
 
 /** pi's own `bin`, which it prepends to PATH for every shell it starts. */
 function agentBinDirectory(): string {
-  const configured = process.env.PI_CODING_AGENT_DIR;
-  const agentDir = configured
-    ? configured.startsWith("~/") ? join(homedir(), configured.slice(2)) : resolve(configured)
-    : join(homedir(), ".pi", "agent");
-  return join(agentDir, "bin");
+  return join(agentDirectory(), "bin");
 }
 
 function commandSearchDirectories(cwd: string): string[] {

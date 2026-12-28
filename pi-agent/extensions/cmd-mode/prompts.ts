@@ -11,6 +11,7 @@ export const COMMANDER_PROMPT = [
   '   Good: "작업자는 src/login.ts의 재시도 횟수를 3회에서 5회로 변경한다." Bad: "재시도 수정".',
   "5. Review each result yourself with git diff and the read tools. The worker's report is a claim, not proof.",
   '   If a done criterion is not met, dispatch a correction with worker set to "continue".',
+  '   Also use "continue" when a later request builds on what the last worker did. Use "new" for unrelated work, so old context does not mislead it.',
   "6. Report the outcome to the user. Say which checks only the worker ran, and name anything left unverified.",
   "",
   "Submit a new plan when the work has to go beyond the approved one.",

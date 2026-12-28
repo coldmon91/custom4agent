@@ -109,8 +109,8 @@ export function registerCommanderTools(pi: ExtensionAPI, state: CommanderState):
           type: "string",
           enum: ["new", "continue"],
           description:
-            'Use "continue" to correct or extend the previous order with the same worker, which remembers it. ' +
-            'Use "new" (default) for an independent unit of work.',
+            'Use "continue" to correct or extend what the last worker did, in this request or an earlier one; it remembers that work. ' +
+            'Use "new" (default) for unrelated work.',
         },
       },
       required: WORK_ORDER_REQUIRED,

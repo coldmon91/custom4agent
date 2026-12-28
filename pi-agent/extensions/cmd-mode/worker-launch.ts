@@ -3,6 +3,7 @@ import { basename } from "node:path";
 import type { RoleModel } from "./config.ts";
 import { WORKER_ENV } from "./delegation.ts";
 import { ASK_USER_TOOL, CMD_TOOLS } from "./tool-names.ts";
+import type { WorkerConversation } from "./worker-history.ts";
 
 export interface WorkerLaunch {
   command: string;
@@ -22,11 +23,18 @@ function piInvocation(args: string[]): Pick<WorkerLaunch, "command" | "args"> {
   return { command: isGenericRuntime ? "pi" : process.execPath, args };
 }
 
-export function workerLaunch(model: RoleModel, cwd: string, projectTrusted: boolean): WorkerLaunch {
+/** Opens the conversation if it exists, and starts it otherwise. */
+export function workerLaunch(
+  model: RoleModel,
+  conversation: WorkerConversation,
+  cwd: string,
+  projectTrusted: boolean,
+): WorkerLaunch {
   return {
     ...piInvocation([
       "--mode", "rpc",
-      "--no-session",
+      "--session-dir", conversation.directory,
+      "--session-id", conversation.sessionId,
       "--model", `${model.provider}/${model.id}`,
       "--thinking", model.thinking,
       "--tool-mode", "auto",

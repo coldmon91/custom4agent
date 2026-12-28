@@ -1,5 +1,7 @@
 // Speaks just enough of pi's RPC protocol to stand in for a worker process.
 // Words in the prompt select the behavior under test.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 
 const send = (record) => process.stdout.write(`${JSON.stringify(record)}\n`);
@@ -7,7 +9,13 @@ const usage = {
   input: 10, output: 5, cacheRead: 0, cacheWrite: 0, totalTokens: 15,
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0.5 },
 };
-let orders = 0;
+
+/** Like pi, keeps the conversation in the session file, so a restarted worker carries on counting. */
+const option = (name) => process.argv[process.argv.indexOf(name) + 1];
+const sessionFile = process.argv.includes("--session-id")
+  ? join(option("--session-dir"), `time_${option("--session-id")}.jsonl`)
+  : undefined;
+let orders = sessionFile && existsSync(sessionFile) ? Number(readFileSync(sessionFile, "utf8")) : 0;
 let userRequests = "";
 
 function finish(text, stopReason = "stop", errorMessage) {
@@ -30,6 +38,10 @@ function onPrompt({ id, message }) {
   if (isCommand) return;
 
   orders++;
+  if (sessionFile) {
+    mkdirSync(option("--session-dir"), { recursive: true });
+    writeFileSync(sessionFile, String(orders));
+  }
   send({ type: "tool_execution_start", toolName: "bash", args: { command: "echo\n\u001b[31mhi" } });
   if (message.includes("CRASH")) {
     process.stderr.write("boom");

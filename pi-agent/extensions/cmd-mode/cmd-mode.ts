@@ -11,6 +11,7 @@ import type { CmdModeConfig, Role, RoleModel } from "./config.ts";
 import { type CmdModeConfigStore, createConfigStore } from "./config-store.ts";
 import { collectUserRequests } from "./delegation.ts";
 import { registerCommanderTools } from "./tools.ts";
+import { lastConversation, startConversation, type WorkerConversation } from "./worker-history.ts";
 import { workerLaunch } from "./worker-launch.ts";
 import { WorkerRunError, WorkerSession } from "./worker-session.ts";
 
@@ -53,10 +54,30 @@ export function createCmdMode(pi: ExtensionAPI, store: CmdModeConfigStore = crea
     return active;
   }
 
+  /** The worker stays registered until it is gone, so nobody reopens a conversation it may still write to. */
+  async function endWorker(session: WorkerSession): Promise<void> {
+    try {
+      await session.stop();
+    } finally {
+      if (worker === session) worker = undefined;
+    }
+  }
+
   async function stopWorker(): Promise<void> {
-    const stopping = worker;
-    worker = undefined;
-    await stopping?.stop();
+    if (worker) await endWorker(worker);
+  }
+
+  async function launchWorker(
+    ctx: ExtensionContext,
+    openConversation: () => WorkerConversation,
+    signal: AbortSignal | undefined,
+  ): Promise<WorkerSession> {
+    await stopWorker();
+    signal?.throwIfAborted();
+    const { config } = requireActive();
+    const launch = workerLaunch(config.worker, openConversation(), ctx.cwd, ctx.isProjectTrusted());
+    worker = new WorkerSession(launch, config.workerIdleTimeoutMs);
+    return worker;
   }
 
   registerCommanderTools(pi, {
@@ -67,25 +88,20 @@ export function createCmdMode(pi: ExtensionAPI, store: CmdModeConfigStore = crea
     },
 
     async runOrder(prompt, choice, ctx, options) {
+      const { config } = requireActive();
+      let session: WorkerSession;
       if (choice === "continue") {
-        if (!worker?.running) {
-          throw new Error('There is no worker to continue. Dispatch with worker set to "new" and repeat what it needs to know.');
-        }
+        const conversation = lastConversation(ctx, config.worker);
+        session = worker?.running ? worker : await launchWorker(ctx, () => conversation, options.signal);
       } else {
-        await stopWorker();
-        options.signal?.throwIfAborted();
-        const { config } = requireActive();
-        const launch = workerLaunch(config.worker, ctx.cwd, ctx.isProjectTrusted());
-        worker = new WorkerSession(launch, config.workerIdleTimeoutMs);
+        session = await launchWorker(ctx, () => startConversation(pi, ctx, config.worker), options.signal);
       }
 
-      const session = worker;
       try {
         return await session.run({ prompt, userRequests: collectUserRequests(ctx) }, options);
       } catch (error) {
-        if (worker === session) worker = undefined;
         try {
-          await session.stop();
+          await endWorker(session);
         } catch (stopError) {
           if (error instanceof WorkerRunError) {
             throw new WorkerRunError(`${error.message} ${(stopError as Error).message}`, error.report);
