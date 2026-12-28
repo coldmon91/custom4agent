@@ -1,6 +1,6 @@
 {
   "name": "pi-model-thinking-selector",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "description": "Pi extension that adds a searchable model picker with favorites, recents, and per-model thinking effort, persisted across sessions.",
   "license": "MIT",

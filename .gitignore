@@ -1,6 +1,7 @@
 # Sensitive / personal data — never commit
 config/zed/settings.json
 auth.json
+auth.json.bak
 trust.json
 sessions/
 *.7z

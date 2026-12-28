@@ -15,6 +15,7 @@ import {
 } from "./together-session-balance";
 
 const OPENAI_BALANCE_STATUS = "openai-balance";
+const VERCEL_USAGE_STATUS = "vercel-usage";
 const CONTEXT_WARNING_PERCENT = 80;
 const DIRECTORY_COLOR = "\x1b[38;2;37;99;235m";
 const BRANCH_COLOR = "\x1b[38;2;74;222;128m";
@@ -99,10 +100,11 @@ export default function footerModelUnderCwd(pi: ExtensionAPI) {
           const sessionName = ctx.sessionManager.getSessionName?.();
           const extensionStatuses = footerData.getExtensionStatuses();
           const statuses = [...extensionStatuses]
-            .filter(([key]) => key !== OPENAI_BALANCE_STATUS)
+            .filter(([key]) => key !== OPENAI_BALANCE_STATUS && key !== VERCEL_USAGE_STATUS)
             .map(([, value]) => value)
             .filter(Boolean);
           const openaiBalance = extensionStatuses.get(OPENAI_BALANCE_STATUS);
+          const vercelUsage = extensionStatuses.get(VERCEL_USAGE_STATUS);
           const branchLabel = branch
             ? `${theme.fg("dim", " (")}${colorize(branch, BRANCH_COLOR)}${theme.fg("dim", ")")}`
             : "";
@@ -123,7 +125,7 @@ export default function footerModelUnderCwd(pi: ExtensionAPI) {
           const togetherBalance = ctx.model?.provider === "together"
             ? theme.fg("dim", ` · ${formatTogetherStatus(calculateTogetherSessionUsage(ctx.sessionManager.getEntries()))}`)
             : "";
-          const modelLineLeft = `${modeStatus}${theme.fg("accent", model)} ${theme.fg("dim", "· ")}${theme.fg(thinkingColor(thinking), thinking)}${contextLabel}${theme.fg("dim", ` · $${cost.toFixed(3)}`)}${openaiBalance ? theme.fg("dim", ` · ${openaiBalance}`) : ""}${codexUsage}${togetherBalance}`;
+          const modelLineLeft = `${modeStatus}${theme.fg("accent", model)} ${theme.fg("dim", "· ")}${theme.fg(thinkingColor(thinking), thinking)}${contextLabel}${vercelUsage ? theme.fg("dim", ` · ${vercelUsage}`) : ""}${theme.fg("dim", ` · $${cost.toFixed(3)}`)}${openaiBalance ? theme.fg("dim", ` · ${openaiBalance}`) : ""}${codexUsage}${togetherBalance}`;
           const modelLineRight = theme.fg(
             "dim",
             `↑${fmt(input)} ↓${fmt(output)} R${fmt(cacheRead)} W${fmt(cacheWrite)}`,

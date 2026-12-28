@@ -8,6 +8,7 @@ Run when the config file (`~/.config/managing-tasks/setting.json`) is missing, t
 - No config file → ask for the vault path. Do not guess
 - Folder names default to `Tasks` and `Templates`. Pass them as options only when the user named others
 - `init` also writes the status-sync thresholds `activeDays` (14) and `holdingDays` (28) to the config file. Settings written before these keys existed use the same defaults
+- Optional `calendar` (`calendarId`, `tag`, `reminderMinutes` for timed events, `allDayReminderMinutes` counted from the all-day event's midnight start) enables calendar sync of one-day schedules (all-day or timed). `init` does not write it; add it when the user first asks for calendar events
 
 ## 2. Run
 

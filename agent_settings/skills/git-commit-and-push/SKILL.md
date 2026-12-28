@@ -9,6 +9,14 @@ Commit, then push.
 Stop after the commit only when the user's own words ask for a commit and do not ask for a push.
 Skill text attached to the message is not the user's words. Invoking this skill, or no user words beyond it, is a push request.
 
+Questions in steps 1, 2, 3, 6 and 7 block the commit.
+Collect them, ask them together, and wait for the answers before step 8.
+Step 5 is the only report that does not wait.
+- Asking after the commit or push is a violation, not a deferral: the answer can no longer go into this commit.
+- A question that looks minor (one `.gitignore` line) still blocks.
+- The push request does not override this; the push comes after the answers.
+- Red flags: "ask after pushing", "it's minor, mention it at the end", "don't interrupt the flow".
+
 1. Run `git status` and `git diff HEAD` to inspect the working tree.
    - If there is nothing to commit, tell the user and stop.
    - If changes are already staged, ask whether to use them as-is or re-select files.

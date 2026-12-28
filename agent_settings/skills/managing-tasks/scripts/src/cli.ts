@@ -6,6 +6,7 @@ import { parseIssueNumber } from "./redmine-refs.ts";
 import { parseAgent } from "./session.ts";
 import type { CommonOptions } from "./task-context.ts";
 import { isStatus, OPEN_STATUSES, STATUSES, type TaskStatus } from "./task-store.ts";
+import { calendarPending, recordCalendarEvent } from "./commands/calendar.ts";
 import { addCommits, searchCommits } from "./commands/commit.ts";
 import { createTask, parsePriority } from "./commands/create.ts";
 import { initVault } from "./commands/init.ts";
@@ -17,6 +18,7 @@ import { updateProgress } from "./commands/progress.ts";
 import { touchSession } from "./commands/record-session.ts";
 import { addIssue, listIssues, recordIssueUpdates } from "./commands/redmine.ts";
 import { renameTask } from "./commands/rename.ts";
+import { setSchedule } from "./commands/schedule.ts";
 import { addSubtask, completeSubtask } from "./commands/subtask.ts";
 import { syncStatus } from "./commands/sync-status.ts";
 import { editTags } from "./commands/tag.ts";
@@ -43,6 +45,10 @@ const USAGE = `node tasks.mjs <command> [args] [options]   (all output is JSON)
   redmine list <task>
   redmine record <task> --line L...
   priority <task> <low|medium|high|critical>
+  schedule <task> --start D [--end D] | --clear   fixed date or time; D = YYYY-MM-DD or "YYYY-MM-DD HH:MM"
+                                           (no --end: same day, or 60 minutes for a timed start)
+  calendar pending                         calendar events to create, update or delete for one-day schedules
+  calendar record <task> --event-id ID | --clear   store or forget the task's calendar event
   tag <task> [--add T]... [--remove T]...
   session <task>                           record only the current agent session
 
@@ -58,6 +64,7 @@ const OPTIONS = {
   current: { type: "string" }, remaining: { type: "string" }, blocked: { type: "string" },
   add: { type: "string", multiple: true }, remove: { type: "string", multiple: true },
   repo: { type: "string" }, line: { type: "string", multiple: true }, apply: { type: "boolean" },
+  start: { type: "string" }, end: { type: "string" }, clear: { type: "boolean" }, "event-id": { type: "string" },
   help: { type: "boolean", short: "h" },
 } as const;
 
@@ -126,12 +133,14 @@ function run(args: string[]): Record<string, unknown> {
       return editTags(config, { query: task(), add: values.add ?? [], remove: values.remove ?? [] }, options);
     case "session":
       return touchSession(config, task(), options);
+    case "schedule":
+      return setSchedule(config, { query: task(), start: values.start, end: values.end, clear: values.clear }, options);
     default:
       return runGroup(command, rest, values, options, config);
   }
 }
 
-/** Two-word commands: `subtask`, `commit`, `redmine`. */
+/** Two-word commands: `subtask`, `commit`, `redmine`, `calendar`. */
 function runGroup(
   group: string, rest: string[], values: Values, options: CommonOptions, config: Config,
 ): Record<string, unknown> {
@@ -154,6 +163,10 @@ function runGroup(
       return addIssue(config, target(), parseIssueNumber(need(more[0], "<N>")), options);
     case "redmine list":
       return listIssues(config, target(), options);
+    case "calendar pending":
+      return calendarPending(config, options);
+    case "calendar record":
+      return recordCalendarEvent(config, { query: target(), eventId: values["event-id"], clear: values.clear }, options);
     case "redmine record":
       return recordIssueUpdates(config, target(), values.line ?? [], options);
     default:

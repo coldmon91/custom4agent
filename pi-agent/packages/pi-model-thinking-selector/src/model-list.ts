@@ -1,6 +1,7 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { Api, Model } from "@earendil-works/pi-ai/compat";
 import { loadRecentModelStore } from "./model-stores";
+import { filterCredentialScopedModels } from "./provider-model-filter";
 import {
   getModelKey,
   type FavoriteModelStore,
@@ -26,9 +27,10 @@ export async function getSelectableModelData(
   const catalogModels = [...ctx.modelRegistry.getAll()].sort(
     (a, b) => a.provider.localeCompare(b.provider) || a.id.localeCompare(b.id),
   );
-  const availableModels = catalogModels.filter((model) =>
+  const authenticatedModels = catalogModels.filter((model) =>
     ctx.modelRegistry.hasConfiguredAuth(model),
   );
+  const availableModels = await filterCredentialScopedModels(ctx, authenticatedModels);
 
   return {
     catalogModels,

@@ -1,6 +1,6 @@
 ---
 name: managing-tasks
-description: "Use when the user wants to create, start, log progress on, finish, or list their work tasks (업무 Task) in the Obsidian vault Tasks folder. Trigger on '태스크 만들어줘', 'Task 추가', '이거 시작할게', '오늘 한 일 기록해줘', '작업 로그 남겨줘', '하위 작업 추가', 'subtask', '커밋 기록', '레드마인 번호 연결', '끝났어', '완료 처리', '보관', '보류', '접자', 'archive', '진행 중인 작업 뭐 있어', '할 일 목록', '멈춘 작업', '상태 갱신', '태스크 상태 정리', '태스크 관리 처음 설정', 'onboarding'."
+description: "Use when the user wants to create, start, log progress on, finish, or list their work tasks (업무 Task) in the Obsidian vault Tasks folder. Trigger on '태스크 만들어줘', 'Task 추가', '이거 시작할게', '오늘 한 일 기록해줘', '작업 로그 남겨줘', '하위 작업 추가', 'subtask', '커밋 기록', '레드마인 번호 연결', '끝났어', '완료 처리', '보관', '보류', '접자', 'archive', '진행 중인 작업 뭐 있어', '할 일 목록', '멈춘 작업', '상태 갱신', '태스크 상태 정리', '일정 등록', '캘린더 등록', '배포일', '업데이트 날짜', '태스크 관리 처음 설정', 'onboarding'."
 ---
 # Managing Tasks — Obsidian Task Notes
 
@@ -86,6 +86,8 @@ Frontmatter, folder moves, names, logs, progress, subtasks, commits, and Redmine
 | Priority | `tasks priority <task> <value>` |
 | Tag | `tasks tag <task> [--add <tag>]... [--remove <tag>]...` |
 | List | `tasks list [--status todo,in_progress,holding,pending,done,archived\|all]` |
+| Schedule | `tasks schedule <task> --start <D> [--end <D>]`, `tasks schedule <task> --clear` (`<D>` = `YYYY-MM-DD` or `"YYYY-MM-DD HH:MM"`) |
+| Calendar sync | `tasks calendar pending`, `tasks calendar record <task> --event-id <id>\|--clear` ("Schedule and calendar" below) |
 
 - Pass only what the user gave. Do not guess goal, background, or priority
 - Unnamed references ("that one", "it's done") mean the Task handled most recently in the conversation
@@ -161,6 +163,20 @@ Runs before List and work sync, and when the user asks to refresh statuses. Move
 4. Report every change: `<Task> <from> → <to> — <grounds>`. Grounds = `evidence.lastActivity` and where it came from (`lastLog`, `lastSession.agent`). For completions include the recorded `## 결과` and any `discovered` branch. Also one line each for `pushedWithRemaining` (pushed, but `남은 일` or open items keep it open: name them and ask whether they are still needed), `failures`, `legacySkipped`, and any `scan.<agent>.error`
 5. Commits with `pushed: null` (no local clone found) are not evidence. Mention them only if the user asks why a Task is not done
 
+**Schedule and calendar**
+
+`schedule-start` and `schedule-end` hold a date or time fixed outside the work itself (update or release day, maintenance, meeting, customer visit). Development target dates are not schedules.
+- Set them with `schedule` only for a date or time the user stated. Never derive them from `started`/`end-date`, Redmine, or guesses
+- Same date on both = a one-day event: both dates only → all-day; both with a time → timed. Without `--end`: a date stays one day; a time lasts 60 minutes (`defaultedEnd: true` → say so in the report)
+- Calendar sync runs after `schedule`, after archiving a Task with a schedule, and after List:
+  1. `tasks calendar pending` → `items` with `action`
+  2. `create`: Google Calendar `create_event` with `item.event` as-is, then `tasks calendar record <task> --event-id <returned id>`
+  3. `update`: `update_event` with `eventId: item.eventId` plus `item.event` as-is, then `calendar record <task> --event-id <same id>`
+  4. `delete` (schedule cleared, no longer one day, or Task archived): ask first. On approval `delete_event`, then `calendar record <task> --clear`. Declined → leave both untouched
+  5. Report one line per event: `<Task> <date or time> <created|moved|deleted>`. `skipped` (`multiDay`, `past`, `invalid`): one line each, no action
+- `config_invalid` with `missing: "calendar"`: ask the user for the calendar id, the tag for the event body, and the reminder minutes (timed and all-day), then ask before adding `calendar` to `setting.json`
+- An event call that fails: do not run `calendar record`; report the error
+
 **Work sync (skill invoked without a request)**
 
 Reflect this conversation's work into the related Task.
@@ -189,7 +205,7 @@ When the conditions are met, `move` without confirmation. Legacy-format Tasks ar
 - If the user asks to revert, `move` to the previous status
 
 **List**
-- Run "Status sync" first, then `tasks list`. Show names by status with `redmine`, `started`, and subtask progress (`done/total`). Default scope: `todo`, `in_progress`, `holding`, `pending`. `done` and `archived` only on request
+- Run "Status sync" first, then `tasks list`. Show names by status with `redmine`, `started`, `scheduleStart` (if set), and subtask progress (`done/total`). Default scope: `todo`, `in_progress`, `holding`, `pending`. `done` and `archived` only on request
 - Tasks with `redmine`: also show current status via issue_get. Record nothing
 - Show every Task. Never skip or summarize, even when there are many
 - `unmanaged` (a note or folder outside `<YYYY>/<status>/` that the script cannot manage): list all paths separately and ask whether to move them to the canonical location. After approval, move to `<status>/<name>/<name>.md` matching the note's `status`. No `status` → ask the user
@@ -222,3 +238,5 @@ A single `.md` or folder without frontmatter (`legacy: true`, e.g. `done/session
 | Moving a Task to `holding` or `pending` by hand because it looks idle | `sync-status --apply`; the dates decide |
 | Completing a `doneCandidates` Task that has `pushed: null` or `doneBlockedBy` | Only Tasks listed in `doneCandidates` |
 | Using `archived` for an idle Task | Idle is `holding`/`pending`; `archived` only on request |
+| Putting a development deadline or a guessed date in `schedule` | Only fixed-date events the user stated |
+| Creating a calendar event without `calendar record`, or deleting one without asking | Record every created or moved event; delete only after approval |

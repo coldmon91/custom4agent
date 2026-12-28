@@ -1,0 +1,8 @@
+{
+  "tiers": {
+    "fast": "openai-codex/gpt-6-luna",
+    "standard": "openai-codex/gpt-6.1-terra",
+    "deep": "openai-codex/gpt-6.2-sol"
+  },
+  "defaultTier": "standard"
+}

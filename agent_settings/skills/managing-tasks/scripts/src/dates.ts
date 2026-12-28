@@ -10,8 +10,19 @@ export function today(now = new Date()): string {
 
 export function parseDateOption(value: string | undefined): string {
   if (value === undefined) return today();
-  if (!DATE.test(value) || Number.isNaN(Date.parse(value))) {
+  if (!isDate(value)) {
     throw new TaskError("invalid_value", `date must be YYYY-MM-DD: ${value}`);
   }
   return value;
+}
+
+export function isDate(value: string): boolean {
+  return DATE.test(value) && !Number.isNaN(Date.parse(value));
+}
+
+/** YYYY-MM-DD plus `days`, computed in UTC so DST never shifts the date. */
+export function addDays(date: string, days: number): string {
+  const value = new Date(`${date}T00:00:00Z`);
+  value.setUTCDate(value.getUTCDate() + days);
+  return value.toISOString().slice(0, 10);
 }

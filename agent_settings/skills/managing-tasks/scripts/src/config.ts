@@ -9,10 +9,21 @@ export interface StatusRules {
   holdingDays: number;
 }
 
+/** Google Calendar target for single-day schedules; absent until the user sets it. */
+export interface CalendarSettings {
+  calendarId: string;
+  tag: string;
+  /** Reminder before a timed event. */
+  reminderMinutes: number;
+  /** Reminder before an all-day event, counted from its midnight start (900 = 09:00 the day before). */
+  allDayReminderMinutes: number;
+}
+
 export interface Settings extends StatusRules {
   vault: string;
   tasks: string;
   templates: string;
+  calendar?: CalendarSettings;
 }
 
 export interface Config extends Settings {
@@ -51,6 +62,23 @@ export function readSettings(path = settingsPath()): Settings | undefined {
     tasks: typeof value.tasks === "string" ? value.tasks : DEFAULT_TASKS,
     templates: typeof value.templates === "string" ? value.templates : DEFAULT_TEMPLATES,
     ...parseStatusRules(value, path),
+    ...(value.calendar === undefined ? {} : { calendar: parseCalendar(value.calendar, path) }),
+  };
+}
+
+function parseCalendar(value: unknown, path: string): CalendarSettings {
+  const calendar = (value ?? {}) as Partial<Record<keyof CalendarSettings, unknown>>;
+  const invalid = (message: string) => new TaskError("config_invalid", `calendar: ${message}`, { path, calendar: value });
+  if (typeof calendar.calendarId !== "string" || calendar.calendarId.trim() === "") throw invalid("`calendarId` must be a non-empty string");
+  if (typeof calendar.tag !== "string") throw invalid("`tag` must be a string");
+  const minutes = (key: "reminderMinutes" | "allDayReminderMinutes"): number => {
+    const value = calendar[key];
+    if (typeof value !== "number" || !Number.isInteger(value) || value < 0) throw invalid(`\`${key}\` must be a non-negative integer`);
+    return value;
+  };
+  return {
+    calendarId: calendar.calendarId, tag: calendar.tag,
+    reminderMinutes: minutes("reminderMinutes"), allDayReminderMinutes: minutes("allDayReminderMinutes"),
   };
 }
 

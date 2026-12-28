@@ -27,6 +27,8 @@ function taskRow(ref: TaskRef): Record<string, unknown> {
     priority: field("priority"),
     started: field("started"),
     endDate: field("end-date"),
+    scheduleStart: field("schedule-start"),
+    scheduleEnd: field("schedule-end"),
     subtasks: { done, total: subtasks.length },
   };
 }

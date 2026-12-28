@@ -5,7 +5,7 @@ const DELIMITER = "---";
 const KEY_LINE = /^([A-Za-z0-9_-]+):(.*)$/;
 
 export const TASK_KEY_ORDER = [
-  "status", "started", "end-date", "task-id", "redmine", "tags",
+  "status", "started", "end-date", "schedule-start", "schedule-end", "calendar-event", "calendar-synced", "task-id", "redmine", "tags",
   "subtask", "git-commit", "priority", "agent-session",
 ] as const;
 
