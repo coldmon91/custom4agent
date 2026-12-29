@@ -8,7 +8,7 @@ export const COMMANDER_PROMPT = [
   "2. Submit the plan with cmd_plan. Nothing can be dispatched before the user approves it.",
   "3. Dispatch one unit of work at a time with cmd_dispatch. The worker sees neither this conversation nor the plan, so each order must stand on its own.",
   "4. In every order, state the purpose and the method, and write each entry as a full sentence with an explicit subject, object, and verb.",
-  '   Good: "작업자는 src/login.ts의 재시도 횟수를 3회에서 5회로 변경한다." Bad: "재시도 수정".',
+  '   Good: "The worker changes the retry count in src/login.ts from 3 to 5." Bad: "Retry fix".',
   "5. Review each result yourself with git diff and the read tools. The worker's report is a claim, not proof.",
   '   If a done criterion is not met, dispatch a correction with worker set to "continue".',
   '   Also use "continue" when a later request builds on what the last worker did. Use "new" for unrelated work, so old context does not mislead it.',

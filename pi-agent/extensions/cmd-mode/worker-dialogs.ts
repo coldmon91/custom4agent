@@ -6,7 +6,7 @@ import type { RpcRecord } from "./worker-process.ts";
 export type DialogUI = Pick<ExtensionUIContext, "select" | "confirm" | "input" | "editor">;
 
 const DIALOG_METHODS: ReadonlySet<unknown> = new Set(["select", "confirm", "input", "editor"]);
-const TITLE_PREFIX = "[작업자] ";
+const TITLE_PREFIX = "[Worker] ";
 
 /** Other UI requests, such as status text, expect no reply. */
 export function isDialogRequest(record: RpcRecord): boolean {

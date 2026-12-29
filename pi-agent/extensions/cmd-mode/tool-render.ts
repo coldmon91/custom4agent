@@ -20,14 +20,14 @@ function firstText(result: ToolResultLike): string {
 
 function summaryLine({ status, report }: DispatchDetails, theme: Theme): string {
   const label = {
-    running: theme.fg("warning", "● 작업 중"),
-    completed: theme.fg("success", "✓ 작업 완료"),
-    failed: theme.fg("error", "✗ 작업 미완료"),
+    running: theme.fg("warning", "● Working"),
+    completed: theme.fg("success", "✓ Completed"),
+    failed: theme.fg("error", "✗ Not completed"),
   }[status];
   const facts = [
     report.model,
-    `응답 ${report.turns}회`,
-    `도구 ${report.activity.length}회`,
+    `turns: ${report.turns}`,
+    `tool calls: ${report.activity.length}`,
     `$${report.usage.cost.total.toFixed(3)}`,
   ].filter(Boolean);
   return `${label} ${theme.fg("dim", facts.join(" · "))}`;
@@ -44,7 +44,7 @@ function dispatchBody(result: ToolResultLike, details: DispatchDetails, expanded
   }
   const lines = (status === "failed" ? firstText(result) : report.text).split("\n");
   const shown = lines.slice(0, COLLAPSED_REPORT_LINES);
-  if (lines.length > shown.length) shown.push(theme.fg("dim", `… ${lines.length - shown.length}줄 더 있음`));
+  if (lines.length > shown.length) shown.push(theme.fg("dim", `… more lines: ${lines.length - shown.length}`));
   return shown.join("\n");
 }
 
@@ -55,23 +55,23 @@ function renderOrderCall(title: string) {
 
 export const COMMANDER_TOOL_RENDERERS: Readonly<Record<string, ToolRenderers>> = {
   [PLAN_TOOL]: {
-    renderCall: renderOrderCall("계획"),
+    renderCall: renderOrderCall("Plan"),
     renderResult(result, _options, theme) {
       const details = result.details as { kind?: string; feedback?: string } | undefined;
       switch (details?.kind) {
         case "approved":
-          return new Text(theme.fg("success", "✓ 승인됨"), 0, 0);
+          return new Text(theme.fg("success", "✓ Approved"), 0, 0);
         case "revise":
-          return new Text(`${theme.fg("warning", "↻ 수정 요청")} ${details.feedback ?? ""}`, 0, 0);
+          return new Text(`${theme.fg("warning", "↻ Changes requested")} ${details.feedback ?? ""}`, 0, 0);
         case "cancelled":
-          return new Text(theme.fg("warning", "취소됨"), 0, 0);
+          return new Text(theme.fg("warning", "Cancelled"), 0, 0);
         default:
           return new Text(firstText(result), 0, 0);
       }
     },
   },
   [DISPATCH_TOOL]: {
-    renderCall: renderOrderCall("작업 지시"),
+    renderCall: renderOrderCall("Work order"),
     renderResult(result, { expanded }, theme) {
       const details = result.details as DispatchDetails | undefined;
       if (!details?.report) return new Text(firstText(result), 0, 0);

@@ -39,11 +39,11 @@ test("each choice is applied to its role and shown when the list returns", async
   });
 
   assert.deepEqual(picks, [
-    ["cmd 모드 · 실행 모델", model("small")],
-    ["cmd 모드 · 계획 모델", model("big", "high")],
-    ["cmd 모드 · 계획 모델", model("big", "high")],
+    ["cmd mode · Worker model", model("small")],
+    ["cmd mode · Planning model", model("big", "high")],
+    ["cmd mode · Planning model", model("big", "high")],
   ]);
-  assert.deepEqual(lists.at(-1), ["계획 모델   test/plan · low", "실행 모델   test/fast · max"]);
+  assert.deepEqual(lists.at(-1), ["Planning model   test/plan · low", "Worker model   test/fast · max"]);
 });
 
 function cmdMode(unavailable: string[] = []) {

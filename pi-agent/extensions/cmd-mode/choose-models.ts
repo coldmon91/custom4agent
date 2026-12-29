@@ -11,8 +11,8 @@ export interface ModelChoiceActions {
 }
 
 const ROLE_LABELS: ReadonlyArray<{ role: Role; label: string }> = [
-  { role: "commander", label: "계획 모델" },
-  { role: "worker", label: "실행 모델" },
+  { role: "commander", label: "Planning model" },
+  { role: "worker", label: "Worker model" },
 ];
 
 function describe({ provider, id, thinking }: RoleModel): string {
@@ -24,11 +24,11 @@ export async function chooseRoleModels(ctx: ExtensionContext, actions: ModelChoi
   for (;;) {
     const config = actions.load();
     const rows = ROLE_LABELS.map(({ role, label }) => `${label}   ${describe(config[role])}`);
-    const row = await ctx.ui.select("cmd 모드 모델 · Enter 변경, Esc 닫기", rows);
+    const row = await ctx.ui.select("cmd mode models · Enter to change, Esc to close", rows);
     const choice = row === undefined ? undefined : ROLE_LABELS[rows.indexOf(row)];
     if (!choice) return;
 
-    const model = await actions.pick(ctx, `cmd 모드 · ${choice.label}`, config[choice.role]);
+    const model = await actions.pick(ctx, `cmd mode · ${choice.label}`, config[choice.role]);
     if (model) await actions.apply(choice.role, model);
   }
 }

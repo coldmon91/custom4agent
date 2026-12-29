@@ -6,6 +6,7 @@ import { type CmdMode, createCmdMode, type EnterOptions } from "./cmd-mode/cmd-m
 import type { RoleModel } from "./cmd-mode/config.ts";
 import { isWorkerProcess, receiveUserRequests } from "./cmd-mode/delegation.ts";
 import { COMMANDER_PROMPT, WORKER_PROMPT } from "./cmd-mode/prompts.ts";
+import { WORKER_MODEL_STATUS } from "./cmd-mode/status-key.ts";
 import { ASK_USER_TOOL, CMD_TOOLS } from "./cmd-mode/tool-names.ts";
 
 type ToolMode = "read" | "write" | "auto" | "cmd";
@@ -158,8 +159,8 @@ export default function toolModeCycle(pi: ExtensionAPI) {
 
   function setStatus(ctx: ExtensionContext) {
     const worker = cmd?.workerModel();
-    const workerLabel = worker ? ctx.ui.theme.fg("dim", ` · 실행 ${worker.id}`) : "";
-    ctx.ui.setStatus("tool-mode", `${modeStatus(currentMode, ctx)}${workerLabel}`);
+    ctx.ui.setStatus("tool-mode", modeStatus(currentMode, ctx));
+    ctx.ui.setStatus(WORKER_MODEL_STATUS, worker?.id);
   }
 
   function persistState() {

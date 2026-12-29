@@ -45,8 +45,9 @@ test("parses token pass credits and rejects malformed payloads", () => {
 test("formats remaining and window usage compactly", () => {
   assert.equal(
     formatStatus(parseCredits(payload)!),
-    "Vercel TP $4.9996/$5.00 · 5h $0.0004/$1.00",
+    "Vercel TP $4.9996/$5 · 5h $0.0004/$1",
   );
+  assert.equal(formatStatus({ granted: 12.5, remaining: 10 }), "Vercel TP $10.00/$12.50");
 });
 
 test("merges refreshes, ignores stale results and clears the interval", async t => {
@@ -81,7 +82,7 @@ test("merges refreshes, ignores stale results and clears the interval", async t 
   const usage = parseCredits(payload);
   finish(usage);
   await manual;
-  assert.equal(results.at(-1), "Vercel TP $4.9996/$5.00 · 5h $0.0004/$1.00");
+  assert.equal(results.at(-1), "Vercel TP $4.9996/$5 · 5h $0.0004/$1");
   assert.match(notes.at(-1) ?? "", /remaining of \$5\.00/);
 
   t.mock.timers.tick(300000);

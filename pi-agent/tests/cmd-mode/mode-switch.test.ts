@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { trackAutomaticSelection } from "../../packages/pi-model-thinking-selector/src/automatic-selection.ts";
 import { createConfigStore } from "../../extensions/cmd-mode/config-store.ts";
+import { WORKER_MODEL_STATUS } from "../../extensions/cmd-mode/status-key.ts";
 import { WORKER_ENV } from "../../extensions/cmd-mode/delegation.ts";
 import toolModeCycle, { normalizeMode } from "../../extensions/tool-mode-cycle.ts";
 import { FAKE_WORKER, ORDER } from "./helpers.ts";
@@ -43,7 +44,7 @@ function harness({ hasUI = true, flag = "", unavailable = [] as string[], branch
   const commands = new Map<string, { handler(args: string, ctx: unknown): Promise<void> }>();
   const tools = new Map<string, Tool>();
   const notices: string[] = [];
-  let status = "";
+  const statuses = new Map<string, string | undefined>();
   const choices: Array<string | undefined> = [];
   let cycle: ((ctx: unknown) => Promise<void>) | undefined;
   let activeTools = [...WORKING_TOOLS];
@@ -70,7 +71,7 @@ function harness({ hasUI = true, flag = "", unavailable = [] as string[], branch
     sessionManager: { getBranch: () => branch, getSessionId: () => sessionId },
     ui: {
       theme: { fg: (_color: string, text: string) => text },
-      setStatus: (_key: string, text: string) => { status = text; },
+      setStatus: (key: string, text: string | undefined) => { statuses.set(key, text); },
       notify: (text: string) => notices.push(text),
       select: async () => choices.shift(),
     },
@@ -102,7 +103,7 @@ function harness({ hasUI = true, flag = "", unavailable = [] as string[], branch
   } as never);
 
   return {
-    status: () => status,
+    workerStatus: () => statuses.get(WORKER_MODEL_STATUS),
     ctx, isAutomatic, automatic, branch, notices, choices, commands, tools,
     start: () => handlers.get("session_start")!({}, ctx),
     navigate: () => handlers.get("session_tree")!({}, ctx),
@@ -149,9 +150,9 @@ test("the mode's own model switches are never remembered as the user's choice", 
 
 test("the status names the worker model only while cmd mode is on", async () => {
   const session = await inCmdMode();
-  assert.ok(session.status().includes(worker.id));
+  assert.equal(session.workerStatus(), worker.id);
   await session.command("auto");
-  assert.ok(!session.status().includes(worker.id));
+  assert.equal(session.workerStatus(), undefined);
 });
 
 test("a model the user picked inside cmd mode survives leaving it", async () => {
@@ -206,20 +207,20 @@ test("an order needs an approved plan, and a new request needs a new approval", 
   const session = await inCmdMode();
   await assert.rejects(session.execute("cmd_dispatch"), /not approved a plan/);
 
-  session.choices.push("취소");
+  session.choices.push("Cancel");
   assert.equal((await session.execute("cmd_plan")).terminate, true);
   await assert.rejects(session.execute("cmd_dispatch"), /not approved a plan/);
 
-  session.choices.push("계획 승인");
+  session.choices.push("Approve plan");
   await session.execute("cmd_plan");
-  await assert.rejects(session.execute("cmd_dispatch", { ...ORDER, goal: "로그인 수정" }), /goal: 로그인 수정/);
+  await assert.rejects(session.execute("cmd_dispatch", { ...ORDER, goal: "Fix login" }), /goal: Fix login/);
 
   await session.emit("before_agent_start", { messageType: "user", systemPrompt: "base" });
   await assert.rejects(session.execute("cmd_dispatch"), /not approved a plan/);
 });
 
 async function approvePlan(session: ReturnType<typeof harness>) {
-  session.choices.push("계획 승인");
+  session.choices.push("Approve plan");
   await session.execute("cmd_plan");
 }
 
@@ -229,7 +230,7 @@ test("orders run on a worker that can be continued", async () => {
   const session = await inCmdMode({
     branch: [{ type: "message", message: { role: "user", content: "재시도를 늘려줘" } }],
   });
-  session.choices.push("계획 승인");
+  session.choices.push("Approve plan");
   await session.execute("cmd_plan");
   await assert.rejects(session.execute("cmd_dispatch", { ...ORDER, worker: "continue" }), /no worker to continue/);
 
@@ -315,7 +316,7 @@ test("starting a worker removes only conversations past their retention", async 
 
 test("leaving cmd mode during an order stops the worker and reports the order as unfinished", async () => {
   const session = await inCmdMode();
-  session.choices.push("계획 승인");
+  session.choices.push("Approve plan");
   await session.execute("cmd_plan");
   const order = session.execute("cmd_dispatch", { ...ORDER, context: ["SILENT"] });
   await new Promise((resolve) => setTimeout(resolve, 300));

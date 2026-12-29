@@ -47,7 +47,7 @@ test("the worker's dialog is answered by the user, outside the idle limit", asyn
   };
   const report = await session.run(task("DIALOG"), { ui: { select } as never });
   assert.equal(report.text, "dialog: 승인");
-  assert.deepEqual(titles, ["[작업자] 승인 필요"]);
+  assert.deepEqual(titles, ["[Worker] 승인 필요"]);
 });
 
 test("a dialog that cannot be shown is declined", async (t) => {

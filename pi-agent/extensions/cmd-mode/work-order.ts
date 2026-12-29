@@ -21,14 +21,14 @@ const SENTENCE_RULE = "Write full sentences that each name a subject, an object,
 const MIN_SENTENCE_WORDS = 3;
 
 const SECTIONS = [
-  { field: "goal", heading: "목표" },
-  { field: "method", heading: "방법" },
-  { field: "constraints", heading: "제약" },
-  { field: "scope", heading: "범위" },
-  { field: "doneCriteria", heading: "완료 조건" },
+  { field: "goal", heading: "Goal" },
+  { field: "method", heading: "Method" },
+  { field: "constraints", heading: "Constraints" },
+  { field: "scope", heading: "Scope" },
+  { field: "doneCriteria", heading: "Done criteria" },
 ] as const satisfies ReadonlyArray<{ field: keyof WorkOrder; heading: string }>;
 
-const CONTEXT_HEADING = "참고 정보";
+const CONTEXT_HEADING = "Context";
 
 function sentenceList(description: string) {
   return {

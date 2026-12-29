@@ -12,8 +12,8 @@ test("full sentences pass, and context may be a bare path", () => {
 });
 
 test("fragments and empty sections are reported with their field", () => {
-  assert.deepEqual(findFragments({ ...ORDER, goal: "로그인 수정", constraints: [], scope: ["  "] }), [
-    "goal: 로그인 수정",
+  assert.deepEqual(findFragments({ ...ORDER, goal: "Fix login", constraints: [], scope: ["  "] }), [
+    "goal: Fix login",
     "constraints: (empty)",
     "scope: (empty)",
   ]);
@@ -21,11 +21,11 @@ test("fragments and empty sections are reported with their field", () => {
 
 test("rendering keeps the section order and numbers the method", () => {
   const text = renderWorkOrder({ ...ORDER, context: ["src/login.ts"] });
-  assert.deepEqual(text.match(/^## .+$/gm), ["## 목표", "## 방법", "## 제약", "## 범위", "## 완료 조건", "## 참고 정보"]);
-  assert.match(text, /^1\. 작업자는/m);
+  assert.deepEqual(text.match(/^## .+$/gm), ["## Goal", "## Method", "## Constraints", "## Scope", "## Done criteria", "## Context"]);
+  assert.match(text, /^1\. The worker/m);
 });
 
 test("rendering tolerates arguments that are still streaming in", () => {
   assert.equal(renderWorkOrder({}), "");
-  assert.equal(renderWorkOrder({ goal: "작업자는" }), "## 목표\n- 작업자는");
+  assert.equal(renderWorkOrder({ goal: "The worker" }), "## Goal\n- The worker");
 });

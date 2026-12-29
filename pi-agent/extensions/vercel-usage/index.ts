@@ -22,6 +22,11 @@ export function formatUsd(value: number): string {
   return `$${compactAmount(value)}`;
 }
 
+/** Whole-dollar limits drop the cents to keep the footer short. */
+function formatLimit(value: number): string {
+  return formatUsd(value).replace(/\.00$/, "");
+}
+
 export function formatWindowSpan(window: UsageWindow): string {
   if (!window.startedAt || !window.resetsAt) return "win";
   const minutes = Math.round(
@@ -35,11 +40,11 @@ export function formatWindowSpan(window: UsageWindow): string {
 
 export function formatStatus(usage: TokenPassUsage): string {
   const parts = [
-    `Vercel TP ${formatUsd(usage.remaining)}/${formatUsd(usage.granted)}`,
+    `Vercel TP ${formatUsd(usage.remaining)}/${formatLimit(usage.granted)}`,
   ];
   if (usage.window) {
     parts.push(
-      `${formatWindowSpan(usage.window)} ${formatUsd(usage.window.used)}/${formatUsd(usage.window.limit)}`,
+      `${formatWindowSpan(usage.window)} ${formatUsd(usage.window.used)}/${formatLimit(usage.window.limit)}`,
     );
   }
   return parts.join(" · ");

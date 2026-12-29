@@ -133,7 +133,7 @@ export function registerCommanderTools(pi: ExtensionAPI, state: CommanderState):
       }
 
       try {
-        const report = await state.runOrder(`# 작업 지시\n\n${renderWorkOrder(order)}`, worker, ctx, {
+        const report = await state.runOrder(`# Work order\n\n${renderWorkOrder(order)}`, worker, ctx, {
           ui: ctx.ui,
           signal,
           onProgress: (progress) => {
