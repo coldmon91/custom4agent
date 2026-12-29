@@ -41,6 +41,7 @@ const cwd = get(data, "workspace.current_dir", process.cwd());
 const model = get(data, "model.display_name", "?");
 const cost = Number(get(data, "cost.total_cost_usd", 0)).toFixed(2);
 const effort = get(data, "effort.level", "");
+const sessionName = get(data, "session_name", "");
 
 const fiveHourPct = get(data, "rate_limits.five_hour.used_percentage", null);
 const sevenDayPct = get(data, "rate_limits.seven_day.used_percentage", null);
@@ -134,13 +135,24 @@ function rateLimitColor(pct) {
     return 196; // red
 }
 
+// --- Session name ----------------------------------------------------------
+const SESSION_NAME_MAX_CHARS = 40;
+function truncate(text, maxChars) {
+    // Split by code point so surrogate pairs are never cut in half
+    const chars = Array.from(text);
+    return chars.length > maxChars ? chars.slice(0, maxChars - 1).join("") + "…" : text;
+}
+
 // --- Build output ----------------------------------------------------------
 let out = "";
 
-// Line 1: user@host  path  (git)
+// Line 1: user@host  path  (git)  session-name
 out += paint(244, `${user}@${host}`) + " ";
 out += paint(32, displayCwd);
 out += gitInfo;
+if (sessionName) {
+    out += " " + paint(177, `"${truncate(sessionName, SESSION_NAME_MAX_CHARS)}"`);
+}
 out += "\n";
 
 // Line 2: [model] 🔥effort $cost tokens rate-limits
