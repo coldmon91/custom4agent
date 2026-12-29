@@ -40,7 +40,7 @@ review:
 ## Behavior
 
 - **No sandbox.** Nothing mechanically confines pi to the workspace. In `agent` mode the write
-  boundary is the `[제약]` block plus your working tree check, so never skip either.
+  boundary is the `[Constraints]` block plus your working tree check, so never skip either.
 - `review` mode drops the edit/write tools and keeps `bash` under pi's auto-mode screener so pi
   can read git history. The screener still lets an in-repo shell write through, which is why the
   review template forbids shell writes and step 10 checks the working tree.

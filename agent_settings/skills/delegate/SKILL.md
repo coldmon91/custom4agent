@@ -38,7 +38,8 @@ If the CLI or the mode is still unclear, ask before launching.
 3. **Run directory**: `python3 <scripts>/run.py prepare --base <scratchpad>` (omit `--base`
    when no session scratchpad exists). It prints the path; keep it as a plain string.
 4. **Prompt**: write `<run dir>/prompt.txt` with the file-writing tool, using the template for
-   the mode below. Never put prompt text in a shell command, argument, heredoc, or pipeline.
+   the mode below and its sentence rules. Never put prompt text in a shell command, argument,
+   heredoc, or pipeline.
 5. **Snapshot** (git repositories): record `git status --porcelain --ignored` and `git diff | shasum`.
 6. **Launch**: `python3 <scripts>/run.py launch --run-dir <run dir> --cli <cli> --mode <mode>
    --model <model> --effort <effort> --workdir <workspace>`.
@@ -59,78 +60,166 @@ If the CLI or the mode is still unclear, ask before launching.
 9. **Cleanup**: `python3 <scripts>/run.py cleanup --run-dir <run dir>`. Report a failure.
 10. **Working tree check**: re-run both step 5 commands and compare. Writes outside the
     repository are invisible to git.
-    - `agent`: every change must sit inside the workspace and the requested scope. Report any
+    - `agent`: every change must sit inside the workspace and the prompt's `[Scope]`. Report any
       file outside it immediately.
     - `review`: any new entry means the reviewer changed files. Report the paths; do not
       silently revert them.
 11. **Verify and deliver**:
-    - `agent`: inspect the diff yourself, run relevant verification when feasible, then deliver
-      the CLI's report, your validation, changed files, and remaining risks.
+    - `agent`: inspect the diff yourself and check each `[Completion criteria]` against it, running the
+      verification commands yourself. Say which ones you could not run. Then deliver the CLI's
+      report, your validation, changed files, remaining risks, and any `중단 사항` that needs the
+      user's decision.
     - `review`: check the findings against the real code, then deliver them with your
       validation and brief commentary.
 
 ## Prompt Templates
 
-Do not pass the user's raw request. Fill one template; always keep `[제약]` whole.
+Do not pass the user's raw request alone: the worker sees only this prompt and cannot ask
+questions. Fill every `{slot}` of one template. Keep every other line as written; add
+task-specific lines to the section they belong to. When a slot has nothing to say, write `None`,
+or `Not checked` if you did not check.
+
+### Language
+
+- Write the prompt in English to remove ambiguity: Korean often omits the subject or object. Name
+  every omitted subject and object from the conversation instead of translating word for word.
+- Quote the user's request in `[User request]` in its original language, word for word, and put
+  your English reading under it.
+- Keep code, logs, UI strings, file names, and document titles in their original language.
+- The worker reports in the user's language. The report headings below are Korean; translate them
+  when the user writes in another language.
+
+### Sentence rules
+
+- Write each instruction as a full sentence that names who acts (`The worker`, `The reviewer`, or
+  the component), what it acts on, and what it does. Add the reason unless `[Purpose]` already
+  gives it.
+- Replace each word that leaves the judgment to the reader (`if needed`, `appropriate`,
+  `important`, `minor`, `if possible`, `mainly`, `etc.`) with an observable condition or the
+  complete list.
+- When the user's own words are vague, choose the criterion yourself, write it in the prompt, and
+  tell the user which criterion you chose before launching.
+- Mark each fact as confirmed (with its source) or suspected. Check commit counts, file paths, and
+  test results against the repository before writing them.
+
+| Vague | Clear |
+|---|---|
+| Skip minor style issues. | The reviewer leaves out naming and formatting comments that do not change behavior. |
+| Fix the tests if needed. | The worker updates an existing test's expected value only when that test expects the old behavior. |
 
 ### agent
 
 ```text
-[배경]
-{summary of recent conversation context, 3 ~ 20 sentences}
+[Purpose]
+{who needs the result and what they will do with it, 1 ~ 2 sentences}
 
-[작업]
-{specific implementation task. Include named files only when the user named them.}
+[User request]
+- Original: "{the user's words that define this task, verbatim}"
+- Meaning: {your English reading, including the criterion chosen for any vague word}
 
-[제약]
-- 현재 작업 디렉토리 밖의 파일을 수정하거나 생성하지 마라.
-- rm, git reset, git checkout 등 되돌릴 수 없는 명령을 실행하지 마라.
-- git commit, git push 를 실행하지 마라.
-- 요청 범위에 직접 필요한 파일만 수정해라.
-- 사용자 변경을 되돌리지 마라.
-- 새 파일은 역할별로 분리하고 한 파일은 한 책임에 집중해라.
-- 공통 동작은 함수, 메소드, 모듈로 만들어 재사용해라.
-- 작업 후 변경 파일 목록과 실행한 검증 명령을 보고해라.
+[Background]
+{facts the worker needs: symptom, cause, decisions already made, related files with paths.
+ 3 ~ 20 sentences}
 
-[출력 형식]
+[Current state]
+- Uncommitted user changes: {files and what changed}
+- Checks before this task: {commands, pass/fail counts, known failures and their cause}
+
+[Task]
+{what the worker changes and the resulting behavior. Name the approach only when it is decided.}
+
+[Scope]
+- To change: {behavior, module, or files}
+- Not to change: {what stays unchanged, and why}
+
+[Completion criteria]
+- {observable behavior that must hold after the change}
+- {verification command and its expected result}
+
+[Constraints]
+- The worker does not modify or create files outside the current working directory.
+- The worker does not run commands that irreversibly delete files or changes.
+  Examples: `rm`, `git reset`, `git checkout`, `git restore`, `git clean`, `git stash`.
+- The worker does not run `git commit` or `git push`.
+- The worker modifies only files used to implement or verify the "To change" items in [Scope].
+- The worker does not revert or overwrite the user changes listed in [Current state].
+- The worker splits new files by role and gives each file one responsibility.
+- The worker puts behavior used in two or more places into a shared function, method, or module.
+- Must not be run or contacted: {programs, scripts, or servers, and why}
+
+[Stop conditions]
+The worker cannot ask questions during the run.
+When one of the following occurs, the worker stops changing the affected part, does not guess, and reports it under "중단 사항".
+- Requirements conflict with each other, or a fact in [Background] differs from the actual code so that [Task] cannot be done as written.
+- [Completion criteria] cannot be met without a change outside [Scope] or a command that [Constraints] forbids.
+
+[Output format]
+The worker writes the report in Korean under these headings.
 ## 변경 사항
-- 수정한 파일과 핵심 변경
+- Path of each modified file and what changed in it
 
-## 검증
-- 실행한 명령
-- 성공 또는 실패 결과
+## 완료 조건 확인
+- Whether each completion criterion is met, with evidence
+- Commands run and whether each passed or failed
+
+## 중단 사항
+- What was stopped, why, and the decision the user must make. "없음" when nothing was stopped
 
 ## 남은 위험
-- 테스트하지 못한 부분
-- 사용자가 확인해야 할 부분
+- Behavior that was not verified, and why
 ```
 
 ### review
 
 ```text
-[배경]
-{summary of recent conversation context, 3 ~ 20 sentences}
+[Purpose]
+{who needs the result and which decision it supports, 1 ~ 2 sentences}
 
-[작업]
-{specific read-only analysis task. Let the reviewer choose the scope unless the user named files.}
+[User request]
+- Original: "{the user's words that define this review, verbatim}"
+- Meaning: {your English reading, including the criterion chosen for any vague word}
 
-[제약]
-- 파일을 수정, 삭제, 생성하지 마라. 분석과 제안만 수행해라.
-- 코드 변경이 필요한 경우 제안으로만 제시하고, 직접 적용하지 마라.
-- 셸은 읽기 전용으로만 사용해라. 리다이렉션(`>`, `>>`), `sed -i`, `tee`, `rm`, `mv`, `cp`,
-  `git add`/`commit`/`checkout`/`restore` 등 저장소나 파일 시스템을 바꾸는 명령은 금지다.
-- 과거 커밋이나 태그 시점의 내용이 필요하면 `git show <ref>:<path>`, `git log`, `git diff`,
-  `git cat-file`, `git ls-tree` 로 읽어라. 워킹트리 파일만 보고 추측하지 마라.
+[Background]
+{facts the reviewer needs: what changed and why, requirements, intended behavior, related files
+ with paths. 3 ~ 20 sentences}
 
-[출력 형식]
-## 분석 결과
-- 발견 사항
-- 각 항목: 문제 설명, 근거, 영향도
+[Current state]
+- Uncommitted changes: {files, and whether they are under review}
+- Checks already done: {commands and results, known failures and their cause}
 
-## 제안
-- 구체적인 수정 방안
-- 필요한 경우 코드 예시 포함
+[Task]
+{what the reviewer examines and which questions the reviewer answers}
 
-## 요약
-- 핵심 결론 3 ~ 15 문장
+[Scope]
+- To review: {commit range, diff, or files. The reviewer picks what to read inside it.}
+- Not to review: {what the reviewer leaves out, and why}
+
+[Review criteria]
+- The reviewer cites a file path and line number as evidence for each finding.
+- The reviewer labels a finding "확인" when the code directly shows it and "추정" otherwise, and states how to verify each "추정".
+- The reviewer rates severity as follows.
+  - 높음: causes data loss, a security breach, a service outage, or a requirement violation.
+  - 중간: misbehaves for a specific input or state, or no test covers behavior that the reviewed change altered.
+  - 낮음: behaves correctly now but makes a later change error-prone.
+- To report: {severity levels or conditions to report, and what to omit}
+
+[Constraints]
+- The reviewer does not modify, delete, or create files. The reviewer presents code changes only as proposals.
+- The reviewer does not run shell commands that change the repository or the file system.
+  Examples: redirection (`>`, `>>`), `sed -i`, `tee`, `rm`, `mv`, `cp`, `git add`, `git commit`,
+  `git checkout`, `git restore`, commands that produce build artifacts.
+- The reviewer reads content at a past commit or tag with `git show <ref>:<path>`, `git log`, `git diff`,
+  `git cat-file`, or `git ls-tree`. The reviewer does not infer past content from working tree files.
+- Must not be run or contacted: {programs, scripts, or servers, and why}
+
+[Output format]
+The reviewer writes the report in Korean under these headings.
+## 결론
+- The answer to the decision in [Purpose], and the reason
+
+## 발견 사항
+- For each finding: severity, 확인 or 추정, file path and line number, triggering condition, consequence, and proposed fix
+
+## 확인하지 못한 부분
+- What could not be reviewed, and why. "없음" when everything was reviewed
 ```

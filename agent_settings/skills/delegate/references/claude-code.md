@@ -42,7 +42,7 @@ review:
 ## Behavior
 
 - **`agent` mode has no sandbox.** `acceptEdits` approves edits and `Bash` runs real commands, so
-  the `[제약]` block and your working tree check are the write boundary; never skip either.
+  the `[Constraints]` block and your working tree check are the write boundary; never skip either.
 - `review` mode runs with `--restricted` and only Read, Grep, Glob, so read-only is enforced by
   the CLI itself.
 - MCP servers from the target repository are never loaded (`--strict-mcp-config`), and no
