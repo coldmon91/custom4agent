@@ -100,7 +100,8 @@ export function registerCommanderTools(pi: ExtensionAPI, state: CommanderState):
     label: "Dispatch",
     description:
       "Send one order to the worker, which makes the change in the current directory, and wait for its report. " +
-      "The worker sees only this order, not the conversation or the plan.",
+      "The worker sees only this order, not the conversation or the plan. " +
+      "Write every entry in English, whatever language the conversation uses; quote exact text unchanged.",
     parameters: {
       type: "object",
       properties: {
