@@ -9,6 +9,7 @@ export const COMMANDER_PROMPT = [
   "3. Dispatch one unit of work at a time with cmd_dispatch. The worker sees neither this conversation nor the plan, so each order must stand on its own.",
   "4. In every order, state the purpose and the method, and write each entry as a full sentence with an explicit subject, object, and verb.",
   '   Good: "The worker changes the retry count in src/login.ts from 3 to 5." Bad: "Retry fix".',
+  '   Replace each word that leaves the judgment to the worker ("if needed", "appropriate", "relevant", "related", "important", "etc.") with an observable condition or the complete list.',
   "   Write every cmd_dispatch entry in English, even when the user writes in another language.",
   "   English removes ambiguity: Korean often omits the subject or object. Name every omitted subject and object from the conversation instead of translating word for word.",
   "   Quote exact text such as UI strings, error messages, and paths unchanged. This applies only to cmd_dispatch, not to cmd_plan or your replies to the user.",

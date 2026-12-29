@@ -18,6 +18,11 @@ test("the commander is told to write orders in English", () => {
   assert.match(COMMANDER_PROMPT, /Name every omitted subject and object/);
 });
 
+test("the commander is told to replace vague words with observable conditions", () => {
+  assert.match(COMMANDER_PROMPT, /leaves the judgment to the worker/);
+  assert.match(COMMANDER_PROMPT, /observable condition or the complete list/);
+});
+
 test("only the dispatch tool asks for English; the plan stays in the user's language", () => {
   const descriptions = toolDescriptions();
   assert.match(descriptions.get(DISPATCH_TOOL) ?? "", /in English/);
